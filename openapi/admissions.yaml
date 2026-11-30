@@ -1,0 +1,346 @@
+openapi: 3.1.0
+info:
+  title: PPLS-CARE Admissions Service API
+  description: |
+    Admissions microservice for PPLS-CARE (K-12 school admissions, billing,
+    and parent engagement). Manages the lead lifecycle:
+    `New Inquiry -> School Tour -> Pending Docs -> Enrolled | Withdrawn`.
+  version: 1.0.0
+  contact:
+    name: PPLS-CARE
+servers:
+  - url: /
+    description: Local development (admissions-svc)
+security:
+  - entraBearer: []
+tags:
+  - name: inquiries
+    description: Public inquiry intake (rate-limited)
+  - name: leads
+    description: Lead pipeline management (staff)
+  - name: enrollment
+    description: Enrollment (staff)
+  - name: docs
+    description: Student document access via short-lived SAS URLs
+paths:
+  /v1/admissions/inquiries:
+    post:
+      tags: [inquiries]
+      operationId: createInquiry
+      summary: Submit a public inquiry (QA-01)
+      description: |
+        Public, rate-limited intake. Inserts an `inquiry_leads` row with
+        `lead_status = 'New Inquiry'` and returns the tracking UUID.
+        Rate limit: 10 requests/minute per client (429 when exceeded).
+      security: []
+      x-roles: []
+      x-rate-limited: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryCreate'
+      responses:
+        '201':
+          description: Inquiry accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lead_id]
+                properties:
+                  lead_id:
+                    type: string
+                    format: uuid
+                    description: Tracking UUID for the new lead.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/admissions/leads:
+    get:
+      tags: [leads]
+      operationId: listLeads
+      summary: List leads (filterable by status)
+      description: Role-gated list of inquiry leads.
+      x-roles: [Principal/Admin, Admin/Finance, Teacher]
+      parameters:
+        - name: lead_status
+          in: query
+          required: false
+          description: Filter by lead status.
+          schema:
+            $ref: '#/components/schemas/LeadStatus'
+      responses:
+        '200':
+          description: List of leads.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Lead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admissions/leads/{leadId}/status:
+    patch:
+      tags: [leads]
+      operationId: transitionLeadStatus
+      summary: Move a lead to the next pipeline status
+      description: |
+        Allowed transitions: `New Inquiry -> School Tour -> Pending Docs ->
+        Withdrawn` (Enrolled is set only via the enroll endpoint). Illegal
+        transitions return 409.
+      x-roles: [Principal/Admin, Admin/Finance]
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lead_status]
+              properties:
+                lead_status:
+                  $ref: '#/components/schemas/LeadStatus'
+      responses:
+        '200':
+          description: Lead status updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Illegal status transition.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/admissions/leads/{leadId}/enroll:
+    post:
+      tags: [enrollment]
+      operationId: enrollLead
+      summary: Enroll a lead (QA-02)
+      description: |
+        Creates `guardians` + `students` (status `Active`) rows, sets the lead
+        to `Enrolled`, and emits the `StudentEnrolled` event consumed by
+        billing-svc to initialize the student ledger.
+      x-roles: [Principal/Admin, Admin/Finance]
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadEnroll'
+      responses:
+        '201':
+          description: Enrollment created; `StudentEnrolled` event emitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Lead is not in an enrollable state.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/admissions/docs/{docId}/sas:
+    get:
+      tags: [docs]
+      operationId: getDocSasUrl
+      summary: Get a 5-minute read-only SAS URL for a student document (QA-03)
+      description: |
+        Looks up the `student_docs` row and returns a read-only Azure Blob
+        SAS URL valid for ~5 minutes. Owner access: the authenticated
+        guardian (JWT subject == `guardian_id`) or staff roles.
+      x-roles: [Principal/Admin, Admin/Finance, Owner]
+      parameters:
+        - name: docId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: SAS URL response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SasUrl'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    entraBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Entra External ID (Entra ID) JWT with a `role` claim.
+  parameters:
+    LeadId:
+      name: leadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token.
+    Forbidden:
+      description: Authenticated role is not permitted (audit-logged).
+    NotFound:
+      description: Resource not found.
+    ValidationError:
+      description: Request body failed validation.
+    RateLimited:
+      description: Rate limit exceeded; retry after the window.
+  schemas:
+    LeadStatus:
+      type: string
+      enum: [New Inquiry, School Tour, Pending Docs, Enrolled, Withdrawn]
+    InquiryCreate:
+      type: object
+      required: [name, contact, source, level_of_interest]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Parent/guardian full name.
+        contact:
+          type: string
+          minLength: 3
+          maxLength: 20
+          description: Contact number (mobile or landline).
+        source:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Referral source (e.g. Facebook, Referral, Walk-in).
+        level_of_interest:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Target level (e.g. Kinder 1, Grade 3).
+    Lead:
+      type: object
+      required: [lead_id, child_name, lead_status, created_at]
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        child_name:
+          type: string
+        child_dob:
+          type: string
+          format: date
+        target_level:
+          type: string
+        parent_name:
+          type: string
+        contact_no:
+          type: string
+        email:
+          type: string
+          nullable: true
+        lead_status:
+          $ref: '#/components/schemas/LeadStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LeadEnroll:
+      type: object
+      required: [guardian, student, level_enrolled, school_year]
+      properties:
+        guardian:
+          type: object
+          required: [full_name, mobile_no, email]
+          properties:
+            full_name:
+              type: string
+            mobile_no:
+              type: string
+            email:
+              type: string
+            relationship:
+              type: string
+              default: Parent
+        student:
+          type: object
+          required: [full_name, dob]
+          properties:
+            full_name:
+              type: string
+            dob:
+              type: string
+              format: date
+        level_enrolled:
+          type: string
+          description: e.g. Kinder 1, Grade 3.
+        school_year:
+          type: string
+          description: e.g. 2026-2027.
+    Student:
+      type: object
+      required: [student_id, full_name, level_enrolled, enrollment_status]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+          description: Also used as `student_ref_id` by billing (plain UUID, no FK).
+        lead_id:
+          type: string
+          format: uuid
+        guardian_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        dob:
+          type: string
+          format: date
+        level_enrolled:
+          type: string
+        enrollment_status:
+          type: string
+          enum: [Active, Inactive, Graduated, Withdrawn]
+        enrolled_at:
+          type: string
+          format: date-time
+    SasUrl:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Read-only Blob SAS URL.
+        expires_at:
+          type: string
+          format: date-time
+          description: Expiry (~5 minutes from issuance).
