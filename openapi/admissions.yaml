@@ -246,16 +246,20 @@ components:
           description: Target level (e.g. Kinder 1, Grade 3).
     Lead:
       type: object
-      required: [lead_id, child_name, lead_status, created_at]
+      required: [lead_id, lead_status, created_at]
       properties:
         lead_id:
           type: string
           format: uuid
         child_name:
           type: string
+          nullable: true
+          description: Captured during follow-up; null for public intake.
         child_dob:
           type: string
           format: date
+          nullable: true
+          description: Captured during follow-up; null for public intake.
         target_level:
           type: string
         parent_name:

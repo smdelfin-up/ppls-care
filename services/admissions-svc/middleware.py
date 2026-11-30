@@ -182,9 +182,11 @@ def create_idempotency_store():
 class IdempotencyMiddleware:
     """Replay cached responses for POSTs carrying an Idempotency-Key header.
 
-    Cache key: idem:<key>, TTL 24 hours. Caches the final response (status,
-    headers, body) so a retried request returns the identical response without
-    re-executing the handler (no double insert).
+    Cache key: idem:<key>, TTL 24 hours. Caches the successful (2xx) response
+    (status, headers, body) so a retried request returns the identical
+    response without re-executing the handler (no double insert). Error
+    responses are never cached: they are transient or fixable and must not
+    pin a retried request to a stale failure.
     """
 
     def __init__(self, app, store=None):
@@ -228,17 +230,21 @@ class IdempotencyMiddleware:
             if message.get("more_body"):
                 return
             body = b"".join(state["chunks"])
-            await self.store.set(
-                cache_key,
-                json.dumps(
-                    [
-                        state["status"],
-                        [[k.hex(), v.hex()] for k, v in state["headers"]],
-                        body.hex(),
-                    ]
-                ),
-                IDEMPOTENCY_TTL_SECONDS,
-            )
+            # Cache only successful responses. Errors (422/429/500) are
+            # transient or fixable; replaying them would pin a retried
+            # request to a stale failure for the full 24 h TTL.
+            if state["status"] < 300:
+                await self.store.set(
+                    cache_key,
+                    json.dumps(
+                        [
+                            state["status"],
+                            [[k.hex(), v.hex()] for k, v in state["headers"]],
+                            body.hex(),
+                        ]
+                    ),
+                    IDEMPOTENCY_TTL_SECONDS,
+                )
             await send(
                 {
                     "type": "http.response.start",

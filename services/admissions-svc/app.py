@@ -1,8 +1,9 @@
 """admissions-svc — FastAPI application factory.
 
 Builds the admissions microservice app: JSON request logging (via
-``ppls_core``), CORS from shared settings, and a liveness probe.
-Domain routes are added in later prompts (P-3.4+).
+``ppls_core``), CORS from shared settings, the response envelope +
+idempotency middleware, the public inquiry intake router (P-3.4), and a
+liveness probe.
 """
 
 from __future__ import annotations
