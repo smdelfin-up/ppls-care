@@ -8,8 +8,9 @@ services:
       POSTGRES_PASSWORD: ppls_dev_password
     ports:
       - "5432:5432"
+    # Schema DDL is seeded from the canonical files in infra/db/ (see
+    # `make up-local`); a single-file bind mount is unreliable on Windows.
     volumes:
-      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ppls_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ppls -d ppls_care"]
