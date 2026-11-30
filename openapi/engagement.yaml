@@ -1,0 +1,245 @@
+openapi: 3.1.0
+info:
+  title: PPLS-CARE Engagement Service API
+  description: |
+    Engagement microservice for PPLS-CARE. Publishes school announcements to
+    target audiences (All Parents or per-level, e.g. Kinder 1) and manages
+    parent feedback (Open / Answered / Closed). Notifications are dispatched
+    via the configured provider (ACS or Android FCM gateway).
+  version: 1.0.0
+  contact:
+    name: PPLS-CARE
+servers:
+  - url: /
+    description: Local development (engagement-svc)
+security:
+  - entraBearer: []
+tags:
+  - name: announcements
+    description: Announcement publishing (staff)
+  - name: feedback
+    description: Parent feedback and admin replies
+paths:
+  /v1/engagement/announcements:
+    post:
+      tags: [announcements]
+      operationId: publishAnnouncement
+      summary: Publish an announcement and trigger notifications (QA-07)
+      description: |
+        Inserts an announcement row with `posted_by_role`, then dispatches a
+        notification (email/SMS via ACS or FCM) to the `target_audience`.
+        Dispatch result is recorded; a dispatch failure does not roll back
+        the announcement (it is logged and retried by the provider).
+      x-roles: [Principal/Admin, Admin/Finance, Teacher]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementCreate'
+      responses:
+        '201':
+          description: Announcement published; notification dispatched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [announcements]
+      operationId: listAnnouncements
+      summary: List announcements
+      x-roles: [Principal/Admin, Admin/Finance, Teacher, Enrolled Parent]
+      responses:
+        '200':
+          description: List of announcements (newest first).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnnouncementOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/engagement/feedback:
+    post:
+      tags: [feedback]
+      operationId: submitFeedback
+      summary: Submit parent feedback (QA-08)
+      description: Inserts a feedback row with `status = 'Open'`.
+      x-roles: [Enrolled Parent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackCreate'
+      responses:
+        '201':
+          description: Feedback submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags: [feedback]
+      operationId: listFeedback
+      summary: List feedback (role-gated)
+      x-roles: [Principal/Admin, Admin/Finance]
+      responses:
+        '200':
+          description: List of feedback items.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/engagement/feedback/{feedbackId}:
+    patch:
+      tags: [feedback]
+      operationId: replyFeedback
+      summary: Admin reply to feedback (QA-08)
+      description: Sets `admin_reply` and `status = 'Answered'`.
+      x-roles: [Principal/Admin, Admin/Finance]
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackReply'
+      responses:
+        '200':
+          description: Feedback answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Feedback already closed.
+components:
+  securitySchemes:
+    entraBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Entra External ID (Entra ID) JWT with a `role` claim.
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token.
+    Forbidden:
+      description: Authenticated role is not permitted (audit-logged).
+    NotFound:
+      description: Resource not found.
+    ValidationError:
+      description: Request body failed validation.
+  schemas:
+    TargetAudience:
+      type: string
+      description: "All Parents or a per-level audience (e.g. Kinder 1)."
+      default: All Parents
+    AnnouncementCreate:
+      type: object
+      required: [title, body]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+        target_audience:
+          $ref: '#/components/schemas/TargetAudience'
+    AnnouncementOut:
+      type: object
+      required: [announcement_id, title, body, target_audience, posted_by_role, published_at]
+      properties:
+        announcement_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        body:
+          type: string
+        target_audience:
+          $ref: '#/components/schemas/TargetAudience'
+        posted_by_role:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+    FeedbackStatus:
+      type: string
+      enum: [Open, Answered, Closed]
+    FeedbackCreate:
+      type: object
+      required: [message]
+      properties:
+        category:
+          type: string
+          maxLength: 50
+          default: Inquiry
+        message:
+          type: string
+          minLength: 1
+    FeedbackOut:
+      type: object
+      required: [feedback_id, message, status]
+      properties:
+        feedback_id:
+          type: string
+          format: uuid
+        guardian_ref_id:
+          type: string
+          format: uuid
+          description: Plain UUID reference to admissions.guardians (no FK).
+        category:
+          type: string
+        message:
+          type: string
+        status:
+          $ref: '#/components/schemas/FeedbackStatus'
+        admin_reply:
+          type: string
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+    FeedbackReply:
+      type: object
+      required: [admin_reply]
+      properties:
+        admin_reply:
+          type: string
+          minLength: 1
