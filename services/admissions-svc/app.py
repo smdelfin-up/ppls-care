@@ -12,6 +12,8 @@ import time
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from middleware import EnvelopeMiddleware, IdempotencyMiddleware
+
 from ppls_core.config import get_settings
 from ppls_core.logging import get_logger
 
@@ -61,6 +63,10 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION)
+    # Last added = outermost. Order (outer -> inner):
+    # CORS -> logging -> idempotency -> envelope -> app
+    app.add_middleware(EnvelopeMiddleware)
+    app.add_middleware(IdempotencyMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(
         CORSMiddleware,
