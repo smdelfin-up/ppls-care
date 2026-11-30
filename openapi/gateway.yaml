@@ -1,0 +1,919 @@
+openapi: 3.1.0
+info:
+  title: PPLS-CARE Unified Gateway API
+  description: 'Composite gateway spec for PPLS-CARE, merging admissions-svc, billing-svc, and engagement-svc
+    under a single Azure API Management policy. Path prefixes: /v1/admissions/*, /v1/billing/*, /v1/engagement/*.
+    Target of Schemathesis contract tests and the APIM policy.'
+  version: 1.0.0
+  contact:
+    name: PPLS-CARE
+servers:
+- url: /
+  description: Azure API Management gateway (staging)
+security:
+- entraBearer: []
+tags:
+- name: inquiries
+  description: Public inquiry intake (rate-limited)
+- name: leads
+  description: Lead pipeline management (staff)
+- name: enrollment
+  description: Enrollment (staff)
+- name: docs
+  description: Student document access via short-lived SAS URLs
+- name: ledgers
+  description: Student ledger reads
+- name: payments
+  description: Proof-of-payment and verification
+- name: announcements
+  description: Announcement publishing (staff)
+- name: feedback
+  description: Parent feedback and admin replies
+paths:
+  /v1/admissions/inquiries:
+    post:
+      tags:
+      - inquiries
+      operationId: createInquiry
+      summary: Submit a public inquiry (QA-01)
+      description: 'Public, rate-limited intake. Inserts an `inquiry_leads` row with
+
+        `lead_status = ''New Inquiry''` and returns the tracking UUID.
+
+        Rate limit: 10 requests/minute per client (429 when exceeded).
+
+        '
+      security: []
+      x-roles: []
+      x-rate-limited: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryCreate'
+      responses:
+        '201':
+          description: Inquiry accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - lead_id
+                properties:
+                  lead_id:
+                    type: string
+                    format: uuid
+                    description: Tracking UUID for the new lead.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/admissions/leads:
+    get:
+      tags:
+      - leads
+      operationId: listLeads
+      summary: List leads (filterable by status)
+      description: Role-gated list of inquiry leads.
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Teacher
+      parameters:
+      - name: lead_status
+        in: query
+        required: false
+        description: Filter by lead status.
+        schema:
+          $ref: '#/components/schemas/LeadStatus'
+      responses:
+        '200':
+          description: List of leads.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Lead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admissions/leads/{leadId}/status:
+    patch:
+      tags:
+      - leads
+      operationId: transitionLeadStatus
+      summary: Move a lead to the next pipeline status
+      description: 'Allowed transitions: `New Inquiry -> School Tour -> Pending Docs ->
+
+        Withdrawn` (Enrolled is set only via the enroll endpoint). Illegal
+
+        transitions return 409.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - lead_status
+              properties:
+                lead_status:
+                  $ref: '#/components/schemas/LeadStatus'
+      responses:
+        '200':
+          description: Lead status updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Illegal status transition.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/admissions/leads/{leadId}/enroll:
+    post:
+      tags:
+      - enrollment
+      operationId: enrollLead
+      summary: Enroll a lead (QA-02)
+      description: 'Creates `guardians` + `students` (status `Active`) rows, sets the lead
+
+        to `Enrolled`, and emits the `StudentEnrolled` event consumed by
+
+        billing-svc to initialize the student ledger.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadEnroll'
+      responses:
+        '201':
+          description: Enrollment created; `StudentEnrolled` event emitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Lead is not in an enrollable state.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/admissions/docs/{docId}/sas:
+    get:
+      tags:
+      - docs
+      operationId: getDocSasUrl
+      summary: Get a 5-minute read-only SAS URL for a student document (QA-03)
+      description: 'Looks up the `student_docs` row and returns a read-only Azure Blob
+
+        SAS URL valid for ~5 minutes. Owner access: the authenticated
+
+        guardian (JWT subject == `guardian_id`) or staff roles.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Owner
+      parameters:
+      - name: docId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: SAS URL response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SasUrl'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/billing/ledgers/{studentId}:
+    get:
+      tags:
+      - ledgers
+      operationId: getLedger
+      summary: Get a student's ledger (QA-04)
+      description: 'Returns installments, discounts, current `balance`, and
+
+        `ledger_status`. Enrolled Parent may only read own child''s ledger
+
+        (owner check via JWT); wrong parent -> 403; missing -> 404.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Enrolled Parent
+      parameters:
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Ledger with installments and balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/billing/payments/proof:
+    post:
+      tags:
+      - payments
+      operationId: submitProof
+      summary: Upload proof of payment (Enrolled Parent)
+      description: 'Accepts proof URL + reference number + channel. Inserts a `payments`
+
+        row with `verification_sts = ''Pending''`. Does NOT change the ledger
+
+        balance (that happens on verify).
+
+        '
+      x-roles:
+      - Enrolled Parent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProofSubmit'
+      responses:
+        '201':
+          description: Payment recorded as Pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/billing/payments/{paymentId}/verify:
+    patch:
+      tags:
+      - payments
+      operationId: verifyPayment
+      summary: Verify or reject a payment (QA-05)
+      description: 'Sets `verification_sts = ''Verified''` (or `''Rejected''`), decrements
+
+        the ledger `balance` by `amount_paid` (NUMERIC(10,2), floor at 0),
+
+        updates `ledger_status` (`Partially Paid` / `Paid`), and emits the
+
+        `PaymentVerified` event. Re-verifying an already-verified payment
+
+        returns 409 (idempotent guard).
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - Verified
+                  - Rejected
+      responses:
+        '200':
+          description: Payment decision recorded; balance updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Payment already verified (idempotent guard).
+  /v1/engagement/announcements:
+    post:
+      tags:
+      - announcements
+      operationId: publishAnnouncement
+      summary: Publish an announcement and trigger notifications (QA-07)
+      description: 'Inserts an announcement row with `posted_by_role`, then dispatches a
+
+        notification (email/SMS via ACS or FCM) to the `target_audience`.
+
+        Dispatch result is recorded; a dispatch failure does not roll back
+
+        the announcement (it is logged and retried by the provider).
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Teacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementCreate'
+      responses:
+        '201':
+          description: Announcement published; notification dispatched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags:
+      - announcements
+      operationId: listAnnouncements
+      summary: List announcements
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Teacher
+      - Enrolled Parent
+      responses:
+        '200':
+          description: List of announcements (newest first).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnnouncementOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/engagement/feedback:
+    post:
+      tags:
+      - feedback
+      operationId: submitFeedback
+      summary: Submit parent feedback (QA-08)
+      description: Inserts a feedback row with `status = 'Open'`.
+      x-roles:
+      - Enrolled Parent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackCreate'
+      responses:
+        '201':
+          description: Feedback submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags:
+      - feedback
+      operationId: listFeedback
+      summary: List feedback (role-gated)
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      responses:
+        '200':
+          description: List of feedback items.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/engagement/feedback/{feedbackId}:
+    patch:
+      tags:
+      - feedback
+      operationId: replyFeedback
+      summary: Admin reply to feedback (QA-08)
+      description: Sets `admin_reply` and `status = 'Answered'`.
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - name: feedbackId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackReply'
+      responses:
+        '200':
+          description: Feedback answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Feedback already closed.
+components:
+  securitySchemes:
+    entraBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Entra External ID (Entra ID) JWT with a `role` claim.
+  parameters:
+    LeadId:
+      name: leadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token.
+    Forbidden:
+      description: Authenticated role is not permitted (audit-logged).
+    NotFound:
+      description: Resource not found.
+    ValidationError:
+      description: Request body failed validation.
+    RateLimited:
+      description: Rate limit exceeded; retry after the window.
+  schemas:
+    LeadStatus:
+      type: string
+      enum:
+      - New Inquiry
+      - School Tour
+      - Pending Docs
+      - Enrolled
+      - Withdrawn
+    InquiryCreate:
+      type: object
+      required:
+      - name
+      - contact
+      - source
+      - level_of_interest
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Parent/guardian full name.
+        contact:
+          type: string
+          minLength: 3
+          maxLength: 20
+          description: Contact number (mobile or landline).
+        source:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Referral source (e.g. Facebook, Referral, Walk-in).
+        level_of_interest:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Target level (e.g. Kinder 1, Grade 3).
+    Lead:
+      type: object
+      required:
+      - lead_id
+      - child_name
+      - lead_status
+      - created_at
+      properties:
+        lead_id:
+          type: string
+          format: uuid
+        child_name:
+          type: string
+        child_dob:
+          type: string
+          format: date
+        target_level:
+          type: string
+        parent_name:
+          type: string
+        contact_no:
+          type: string
+        email:
+          type: string
+          nullable: true
+        lead_status:
+          $ref: '#/components/schemas/LeadStatus'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LeadEnroll:
+      type: object
+      required:
+      - guardian
+      - student
+      - level_enrolled
+      - school_year
+      properties:
+        guardian:
+          type: object
+          required:
+          - full_name
+          - mobile_no
+          - email
+          properties:
+            full_name:
+              type: string
+            mobile_no:
+              type: string
+            email:
+              type: string
+            relationship:
+              type: string
+              default: Parent
+        student:
+          type: object
+          required:
+          - full_name
+          - dob
+          properties:
+            full_name:
+              type: string
+            dob:
+              type: string
+              format: date
+        level_enrolled:
+          type: string
+          description: e.g. Kinder 1, Grade 3.
+        school_year:
+          type: string
+          description: e.g. 2026-2027.
+    Student:
+      type: object
+      required:
+      - student_id
+      - full_name
+      - level_enrolled
+      - enrollment_status
+      properties:
+        student_id:
+          type: string
+          format: uuid
+          description: Also used as `student_ref_id` by billing (plain UUID, no FK).
+        lead_id:
+          type: string
+          format: uuid
+        guardian_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        dob:
+          type: string
+          format: date
+        level_enrolled:
+          type: string
+        enrollment_status:
+          type: string
+          enum:
+          - Active
+          - Inactive
+          - Graduated
+          - Withdrawn
+        enrolled_at:
+          type: string
+          format: date-time
+    SasUrl:
+      type: object
+      required:
+      - url
+      - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Read-only Blob SAS URL.
+        expires_at:
+          type: string
+          format: date-time
+          description: Expiry (~5 minutes from issuance).
+    LedgerStatus:
+      type: string
+      enum:
+      - Open
+      - Partially Paid
+      - Paid
+      - Overdue
+    Money:
+      type: number
+      multipleOf: 0.01
+      minimum: 0
+      description: NUMERIC(10,2) — always 2 decimal places, non-negative.
+    Installment:
+      type: object
+      required:
+      - due_date
+      - amount
+      - status
+      properties:
+        due_date:
+          type: string
+          format: date
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum:
+          - Unpaid
+          - Paid
+          - Overdue
+    Ledger:
+      type: object
+      required:
+      - student_ref_id
+      - total_due
+      - balance
+      - ledger_status
+      - installments
+      properties:
+        student_ref_id:
+          type: string
+          format: uuid
+          description: Plain UUID reference to admissions (no FK).
+        school_year:
+          type: string
+        level_name:
+          type: string
+        sibling_disc_pct:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          maximum: 100
+        total_due:
+          $ref: '#/components/schemas/Money'
+        balance:
+          $ref: '#/components/schemas/Money'
+        ledger_status:
+          $ref: '#/components/schemas/LedgerStatus'
+        installments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Installment'
+        created_at:
+          type: string
+          format: date-time
+    PaymentChannel:
+      type: string
+      enum:
+      - Cash
+      - GCash
+      - Maya
+      - Bank Transfer
+    VerificationStatus:
+      type: string
+      enum:
+      - Pending
+      - Verified
+      - Rejected
+    ProofSubmit:
+      type: object
+      required:
+      - ledger_id
+      - amount_paid
+      - payment_channel
+      - proof_url
+      properties:
+        ledger_id:
+          type: string
+          format: uuid
+        amount_paid:
+          type: number
+          multipleOf: 0.01
+          exclusiveMinimum: 0
+        payment_channel:
+          $ref: '#/components/schemas/PaymentChannel'
+        proof_url:
+          type: string
+          format: uri
+          description: URL of the uploaded proof-of-payment image/PDF.
+        reference_no:
+          type: string
+          maxLength: 100
+          description: Reference number from the payment app/bank.
+    Payment:
+      type: object
+      required:
+      - payment_id
+      - ledger_id
+      - amount_paid
+      - payment_channel
+      - verification_sts
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        ledger_id:
+          type: string
+          format: uuid
+        amount_paid:
+          $ref: '#/components/schemas/Money'
+        payment_channel:
+          $ref: '#/components/schemas/PaymentChannel'
+        reference_no:
+          type: string
+          nullable: true
+        proof_blob_url:
+          type: string
+          nullable: true
+        verification_sts:
+          $ref: '#/components/schemas/VerificationStatus'
+        verified_by:
+          type: string
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+    TargetAudience:
+      type: string
+      description: All Parents or a per-level audience (e.g. Kinder 1).
+      default: All Parents
+    AnnouncementCreate:
+      type: object
+      required:
+      - title
+      - body
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+        target_audience:
+          $ref: '#/components/schemas/TargetAudience'
+    AnnouncementOut:
+      type: object
+      required:
+      - announcement_id
+      - title
+      - body
+      - target_audience
+      - posted_by_role
+      - published_at
+      properties:
+        announcement_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        body:
+          type: string
+        target_audience:
+          $ref: '#/components/schemas/TargetAudience'
+        posted_by_role:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+    FeedbackStatus:
+      type: string
+      enum:
+      - Open
+      - Answered
+      - Closed
+    FeedbackCreate:
+      type: object
+      required:
+      - message
+      properties:
+        category:
+          type: string
+          maxLength: 50
+          default: Inquiry
+        message:
+          type: string
+          minLength: 1
+    FeedbackOut:
+      type: object
+      required:
+      - feedback_id
+      - message
+      - status
+      properties:
+        feedback_id:
+          type: string
+          format: uuid
+        guardian_ref_id:
+          type: string
+          format: uuid
+          description: Plain UUID reference to admissions.guardians (no FK).
+        category:
+          type: string
+        message:
+          type: string
+        status:
+          $ref: '#/components/schemas/FeedbackStatus'
+        admin_reply:
+          type: string
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+    FeedbackReply:
+      type: object
+      required:
+      - admin_reply
+      properties:
+        admin_reply:
+          type: string
+          minLength: 1
