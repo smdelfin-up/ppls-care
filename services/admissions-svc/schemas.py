@@ -57,13 +57,19 @@ class InquiryCreate(BaseModel):
     )
 
 
+class InquiryCreated(BaseModel):
+    """POST /v1/admissions/inquiries 201 response body."""
+
+    lead_id: UUID
+
+
 class Lead(BaseModel):
     """inquiry_leads ORM output."""
 
     model_config = ConfigDict(from_attributes=True)
 
     lead_id: UUID
-    child_name: str
+    child_name: str | None = None
     child_dob: date | None = None
     target_level: str | None = None
     parent_name: str | None = None

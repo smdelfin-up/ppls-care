@@ -8,6 +8,7 @@ Domain routes are added in later prompts (P-3.4+).
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,10 +16,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from middleware import EnvelopeMiddleware, IdempotencyMiddleware
 
 from ppls_core.config import get_settings
+from ppls_core.db import create_engine, create_session_factory
 from ppls_core.logging import get_logger
+from routers import inquiries
 
 SERVICE_NAME = "admissions-svc"
 SERVICE_VERSION = "1.0.0"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Create the async DB engine on startup, dispose it on shutdown."""
+    settings = get_settings()
+    engine = create_engine(settings.DATABASE_URL)
+    app.state.db_engine = engine
+    app.state.db_session_factory = create_session_factory(engine)
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 class RequestLoggingMiddleware:
@@ -62,7 +78,7 @@ def create_app() -> FastAPI:
     """Create and configure the admissions-svc FastAPI application."""
     settings = get_settings()
 
-    app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION)
+    app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION, lifespan=lifespan)
     # Last added = outermost. Order (outer -> inner):
     # CORS -> logging -> idempotency -> envelope -> app
     app.add_middleware(EnvelopeMiddleware)
@@ -75,6 +91,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.include_router(inquiries.router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
