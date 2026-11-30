@@ -1,0 +1,78 @@
+"""admissions-svc — FastAPI application factory.
+
+Builds the admissions microservice app: JSON request logging (via
+``ppls_core``), CORS from shared settings, and a liveness probe.
+Domain routes are added in later prompts (P-3.4+).
+"""
+
+from __future__ import annotations
+
+import time
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from ppls_core.config import get_settings
+from ppls_core.logging import get_logger
+
+SERVICE_NAME = "admissions-svc"
+SERVICE_VERSION = "1.0.0"
+
+
+class RequestLoggingMiddleware:
+    """Log every request as a single JSON line using ppls_core logging.
+
+    Pure ASGI middleware: records method, path, status code, and duration.
+    """
+
+    def __init__(self, app):
+        self.app = app
+        self.logger = get_logger(SERVICE_NAME)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        start = time.perf_counter()
+        status_code = 500
+
+        async def send_wrapper(message):
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            duration_ms = (time.perf_counter() - start) * 1000.0
+            self.logger.info(
+                "%s %s -> %d (%.1f ms)",
+                scope.get("method", ""),
+                scope.get("path", ""),
+                status_code,
+                duration_ms,
+            )
+
+
+def create_app() -> FastAPI:
+    """Create and configure the admissions-svc FastAPI application."""
+    settings = get_settings()
+
+    app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION)
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        """Liveness probe for Container Apps."""
+        return {"status": "ok"}
+
+    return app
