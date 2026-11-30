@@ -1,0 +1,121 @@
+"""Pydantic v2 schemas for admissions-svc (P-3.3).
+
+Field definitions mirror openapi/admissions.yaml (P-2.1) and the admissions
+DDL (infra/db/001_admissions.sql).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from enum import Enum
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LeadStatus(str, Enum):
+    """Lead pipeline states (inquiry_leads.lead_status CHECK constraint)."""
+
+    NEW_INQUIRY = "New Inquiry"
+    SCHOOL_TOUR = "School Tour"
+    PENDING_DOCS = "Pending Docs"
+    ENROLLED = "Enrolled"
+    WITHDRAWN = "Withdrawn"
+
+
+class EnrollmentStatus(str, Enum):
+    """students.enrollment_status CHECK constraint."""
+
+    ACTIVE = "Active"
+    INACTIVE = "Inactive"
+    GRADUATED = "Graduated"
+    WITHDRAWN = "Withdrawn"
+
+
+class InquiryCreate(BaseModel):
+    """POST /v1/admissions/inquiries request body (public intake)."""
+
+    name: str = Field(
+        min_length=1,
+        max_length=150,
+        description="Parent/guardian full name.",
+    )
+    contact: str = Field(
+        min_length=3,
+        max_length=20,
+        description="Contact number (mobile or landline).",
+    )
+    source: str = Field(
+        min_length=1,
+        max_length=60,
+        description="Referral source (e.g. Facebook, Referral, Walk-in).",
+    )
+    level_of_interest: str = Field(
+        min_length=1,
+        max_length=50,
+        description="Target level (e.g. Kinder 1, Grade 3).",
+    )
+
+
+class Lead(BaseModel):
+    """inquiry_leads ORM output."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    lead_id: UUID
+    child_name: str
+    child_dob: date | None = None
+    target_level: str | None = None
+    parent_name: str | None = None
+    contact_no: str | None = None
+    email: str | None = None
+    lead_status: LeadStatus
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class GuardianIn(BaseModel):
+    """Guardian insert payload (enroll)."""
+
+    full_name: str
+    mobile_no: str
+    email: str
+    relationship: str = "Parent"
+
+
+class StudentIn(BaseModel):
+    """Student insert payload (enroll)."""
+
+    full_name: str
+    dob: date
+
+
+class LeadEnroll(BaseModel):
+    """POST /v1/admissions/leads/{leadId}/enroll request body."""
+
+    guardian: GuardianIn
+    student: StudentIn
+    level_enrolled: str
+    school_year: str
+
+
+class StudentOut(BaseModel):
+    """students ORM output (enroll response; StudentEnrolled event payload)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    student_id: UUID
+    lead_id: UUID | None = None
+    guardian_id: UUID
+    full_name: str
+    dob: date
+    level_enrolled: str
+    enrollment_status: EnrollmentStatus
+    enrolled_at: datetime
+
+
+class SasUrlOut(BaseModel):
+    """GET /v1/admissions/docs/{docId}/sas response."""
+
+    url: str
+    expires_at: datetime
