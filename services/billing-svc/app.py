@@ -1,22 +1,39 @@
 """billing-svc — FastAPI application factory.
 
 Builds the billing microservice app: JSON request logging (via
-``ppls_core``), CORS from shared settings, and a liveness probe.
-Domain routes are added in later prompts (P-4.4+).
+``ppls_core``), CORS from shared settings, a liveness probe, and the
+``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers.
 """
 
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from ppls_core.config import get_settings
+from ppls_core.db import create_engine, create_session_factory
 from ppls_core.logging import get_logger
+
+from consumers import enrolled
 
 SERVICE_NAME = "billing-svc"
 SERVICE_VERSION = "1.0.0"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Create the shared DB engine + session factory on startup."""
+    settings = get_settings()
+    engine = create_engine(settings.DATABASE_URL)
+    app.state.db_engine = engine
+    app.state.db_session_factory = create_session_factory(engine)
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 class RequestLoggingMiddleware:
@@ -60,7 +77,7 @@ def create_app() -> FastAPI:
     """Create and configure the billing-svc FastAPI application."""
     settings = get_settings()
 
-    app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION)
+    app = FastAPI(title=SERVICE_NAME, version=SERVICE_VERSION, lifespan=lifespan)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -73,5 +90,7 @@ def create_app() -> FastAPI:
     @app.get("/healthz")
     async def healthz():
         return {"status": "ok"}
+
+    app.include_router(enrolled.router)
 
     return app

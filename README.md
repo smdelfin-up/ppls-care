@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **25 of 73** prompts done — **Phases 0–3 complete**, Phase 4 in progress, Phases 5–9 pending. Per-prompt tracking lives in
+> **26 of 73** prompts done — **Phases 0–3 complete**, Phase 4 in progress, Phases 5–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -22,7 +22,7 @@ frontend on Azure Static Web Apps.
 | 1 | Database DDL | ✅ 4/4 |
 | 2 | OpenAPI contracts | ✅ 4/4 |
 | 3 | admissions-svc | ✅ 8/8 |
-| 4 | billing-svc | 🟡 3/11 |
+| 4 | billing-svc | 🟡 4/11 |
 | 5 | engagement-svc | ⏳ 0/7 |
 | 6 | Frontend (React/TS/Tailwind) | ⏳ 0/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
