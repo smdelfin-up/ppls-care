@@ -18,6 +18,7 @@ Domain rules
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
@@ -25,7 +26,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import FeeSchedule, StudentLedger
+from models import FeeSchedule, Payment, StudentLedger
+from schemas import InstallmentOut, InstallmentStatus, LedgerOut, LedgerStatus
 
 _CENT = Decimal("0.01")
 
@@ -102,3 +104,78 @@ async def initialize_ledger(
     db.add(ledger)
     await db.flush()
     return ledger
+
+
+async def fetch_ledger(
+    db: AsyncSession, student_id: UUID
+) -> tuple[StudentLedger, FeeSchedule, list[Payment]] | None:
+    """Fetch the student's ledger with its fee schedule and verified payments.
+
+    Returns ``None`` when the student has no ledger row (caller -> 404).
+    Payments are limited to ``verification_sts='Verified'`` and ordered by
+    ``paid_at`` so the derived installments are deterministic.
+    """
+    ledger = (
+        await db.execute(
+            select(StudentLedger).where(StudentLedger.student_ref_id == student_id)
+        )
+    ).scalar_one_or_none()
+    if ledger is None:
+        return None
+    fee = (
+        await db.execute(
+            select(FeeSchedule).where(FeeSchedule.fee_id == ledger.fee_id)
+        )
+    ).scalar_one()
+    payments = (
+        (
+            await db.execute(
+                select(Payment)
+                .where(Payment.ledger_id == ledger.ledger_id)
+                .where(Payment.verification_sts == "Verified")
+                .order_by(Payment.paid_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return ledger, fee, payments
+
+
+def build_ledger_out(
+    ledger: StudentLedger, fee: FeeSchedule, payments: list[Payment]
+) -> LedgerOut:
+    """Assemble the ``LedgerOut`` for a fetched ledger.
+
+    Each verified payment becomes a ``Paid`` installment (``due_date`` = the
+    payment's ``paid_at`` date); the outstanding ``balance`` becomes a trailing
+    ``Unpaid`` installment. This keeps ``installments`` consistent with
+    ``balance`` and ``total_due`` (paid installments + remaining = total_due).
+    """
+    installments: list[InstallmentOut] = [
+        InstallmentOut(
+            due_date=p.paid_at.date(),
+            amount=p.amount_paid,
+            status=InstallmentStatus.PAID,
+        )
+        for p in payments
+    ]
+    if ledger.balance > 0:
+        installments.append(
+            InstallmentOut(
+                due_date=date.today(),
+                amount=ledger.balance,
+                status=InstallmentStatus.UNPAID,
+            )
+        )
+    return LedgerOut(
+        student_ref_id=ledger.student_ref_id,
+        school_year=fee.school_year,
+        level_name=fee.level_name,
+        sibling_disc_pct=fee.sibling_disc_pct,
+        total_due=ledger.total_due,
+        balance=ledger.balance,
+        ledger_status=LedgerStatus(ledger.ledger_status),
+        installments=installments,
+        created_at=ledger.created_at,
+    )

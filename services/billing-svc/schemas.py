@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
@@ -123,3 +123,15 @@ class ExpenseOut(BaseModel):
     expense_date: date
     recorded_by: str
     created_at: datetime
+
+
+class VerifyPayment(BaseModel):
+    """PATCH /v1/billing/payments/{payment_id}/verify request body (P-4.7, QA-05).
+
+    ``decision`` is ``Verified`` (decrement balance, emit event) or
+    ``Rejected`` (leave balance untouched). ``note`` is an optional free-text
+    remark recorded for the audit trail.
+    """
+
+    decision: Literal["Verified", "Rejected"]
+    note: str | None = None

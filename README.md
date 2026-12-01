@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **26 of 73** prompts done — **Phases 0–3 complete**, Phase 4 in progress, Phases 5–9 pending. Per-prompt tracking lives in
+> **29 of 73** prompts done — **Phases 0–3 complete**, Phase 4 in progress, Phases 5–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -22,7 +22,7 @@ frontend on Azure Static Web Apps.
 | 1 | Database DDL | ✅ 4/4 |
 | 2 | OpenAPI contracts | ✅ 4/4 |
 | 3 | admissions-svc | ✅ 8/8 |
-| 4 | billing-svc | 🟡 4/11 |
+| 4 | billing-svc | 🟡 7/11 |
 | 5 | engagement-svc | ⏳ 0/7 |
 | 6 | Frontend (React/TS/Tailwind) | ⏳ 0/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
@@ -35,6 +35,8 @@ frontend on Azure Static Web Apps.
 `Enrolled`, and emits the `admissions.student.enrolled` event for billing-svc (QA-02). Every endpoint is
 idempotent (`Idempotency-Key`), returns the `{success, data | error}` envelope, and is gated by the shared
 HS256 RBAC middleware.
+
+**billing-svc** is in progress (7 of 11 prompts): the app factory + `/healthz`, SQLAlchemy models, Pydantic schemas, the `StudentEnrolled` ledger-init consumer (idempotent, applies `sibling_disc_pct`), `GET /v1/billing/ledgers/{studentId}` (owner-gated), `POST /v1/billing/payments/proof` (creates a `Pending` payment without touching the balance), and the **payment verify endpoint** (`PATCH /v1/billing/payments/{payment_id}/verify`) that marks a payment `Verified`/`Rejected`, decrements the ledger balance on verify (NUMERIC(10,2), floored at 0; status `Partially Paid`/`Paid`), guards re-verify with 409, and emits the `billing.payment.verified` event (QA-05). Endpoints are gated by the shared HS256 RBAC middleware.
 
 ## Repository layout (monorepo)
 

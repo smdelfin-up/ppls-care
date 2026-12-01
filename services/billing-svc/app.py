@@ -1,8 +1,11 @@
 """billing-svc — FastAPI application factory.
 
 Builds the billing microservice app: JSON request logging (via
-``ppls_core``), CORS from shared settings, a liveness probe, and the
-``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers.
+``ppls_core``), CORS from shared settings, a liveness probe, the
+``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers,
+and the ledger read endpoint (P-4.5) ``GET /v1/billing/ledgers/{studentId}``,
+and the proof-of-payment upload endpoint (P-4.6)
+``POST /v1/billing/payments/proof``.
 """
 
 from __future__ import annotations
@@ -15,9 +18,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
+from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
 
 from consumers import enrolled
+from routers import ledgers, payments, verify
 
 SERVICE_NAME = "billing-svc"
 SERVICE_VERSION = "1.0.0"
@@ -25,14 +30,19 @@ SERVICE_VERSION = "1.0.0"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create the shared DB engine + session factory on startup."""
+    """Create shared infra (DB engine, Event Grid) on startup."""
     settings = get_settings()
     engine = create_engine(settings.DATABASE_URL)
     app.state.db_engine = engine
     app.state.db_session_factory = create_session_factory(engine)
+    app.state.event_grid = EventGridPublisher(
+        settings.EVENTGRID_TOPIC_ENDPOINT,
+        settings.EVENTGRID_TOPIC_KEY,
+    )
     try:
         yield
     finally:
+        await app.state.event_grid.close()
         await engine.dispose()
 
 
@@ -92,5 +102,8 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(enrolled.router)
+    app.include_router(ledgers.router)
+    app.include_router(payments.router)
+    app.include_router(verify.router)
 
     return app
