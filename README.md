@@ -11,6 +11,31 @@ Grid choreography, backed by one Azure Database for PostgreSQL (Flexible Server)
 with three isolated schemas, and paired with a decoupled React + TypeScript
 frontend on Azure Static Web Apps.
 
+## Project status
+
+> **22 of 73** prompts done — **Phases 0–3 complete**, Phases 4–9 pending. Per-prompt tracking lives in
+> `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Repository scaffolding | ✅ 6/6 |
+| 1 | Database DDL | ✅ 4/4 |
+| 2 | OpenAPI contracts | ✅ 4/4 |
+| 3 | admissions-svc | ✅ 8/8 |
+| 4 | billing-svc | ⏳ 0/11 |
+| 5 | engagement-svc | ⏳ 0/7 |
+| 6 | Frontend (React/TS/Tailwind) | ⏳ 0/9 |
+| 7 | Azure Bicep infra | ⏳ 0/6 |
+| 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
+| 9 | Testing & QA | ⏳ 0/15 |
+
+**admissions-svc** is fully built and verified: public inquiry intake, the staff-gated lead pipeline
+(create / list / get / status-change), docs upload + SAS URLs, and the **enrollment endpoint**
+(`POST /v1/admissions/leads/{lead_id}/enroll`) that creates the guardian + student rows, marks the lead
+`Enrolled`, and emits the `admissions.student.enrolled` event for billing-svc (QA-02). Every endpoint is
+idempotent (`Idempotency-Key`), returns the `{success, data | error}` envelope, and is gated by the shared
+HS256 RBAC middleware.
+
 ## Repository layout (monorepo)
 
 ```
