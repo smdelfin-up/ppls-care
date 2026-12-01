@@ -1,0 +1,125 @@
+"""Pydantic v2 schemas for billing-svc (P-4.3).
+
+Field definitions mirror openapi/billing.yaml (P-2.2) and the billing DDL
+(infra/db/002_billing.sql). All money fields are NUMERIC(10,2) — modeled as a
+two-decimal ``Decimal`` (``Money``), non-negative.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
+from enum import Enum
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+
+def _round_money(value: Decimal) -> Decimal:
+    """Normalize a Decimal to NUMERIC(10,2) — exactly two decimal places."""
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+# NUMERIC(10,2): two decimal places, non-negative (all billing money columns).
+Money = Annotated[Decimal, AfterValidator(_round_money), Field(ge=0)]
+
+
+class LedgerStatus(str, Enum):
+    """student_ledgers.ledger_status CHECK constraint."""
+
+    OPEN = "Open"
+    PARTIALLY_PAID = "Partially Paid"
+    PAID = "Paid"
+    OVERDUE = "Overdue"
+
+
+class InstallmentStatus(str, Enum):
+    """Installment.status (billing.yaml Installment)."""
+
+    UNPAID = "Unpaid"
+    PAID = "Paid"
+    OVERDUE = "Overdue"
+
+
+class PaymentChannel(str, Enum):
+    """payments.payment_channel CHECK constraint."""
+
+    CASH = "Cash"
+    GCASH = "GCash"
+    MAYA = "Maya"
+    BANK_TRANSFER = "Bank Transfer"
+
+
+class VerificationStatus(str, Enum):
+    """payments.verification_sts CHECK constraint."""
+
+    PENDING = "Pending"
+    VERIFIED = "Verified"
+    REJECTED = "Rejected"
+
+
+class InstallmentOut(BaseModel):
+    """One installment line within a ledger (billing.yaml Installment)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    due_date: date
+    amount: Money
+    status: InstallmentStatus
+
+
+class LedgerOut(BaseModel):
+    """GET /v1/billing/ledgers/{studentId} response (billing.yaml Ledger)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    student_ref_id: UUID
+    school_year: str | None = None
+    level_name: str | None = None
+    sibling_disc_pct: Money | None = Field(default=None, le=100)
+    total_due: Money
+    balance: Money
+    ledger_status: LedgerStatus
+    installments: list[InstallmentOut]
+    created_at: datetime | None = None
+
+
+class ProofSubmit(BaseModel):
+    """POST /v1/billing/payments/proof request body (billing.yaml ProofSubmit)."""
+
+    ledger_id: UUID
+    amount_paid: Money = Field(gt=0)
+    payment_channel: PaymentChannel
+    proof_url: str
+    reference_no: str | None = Field(default=None, max_length=100)
+
+
+class PaymentOut(BaseModel):
+    """payments ORM output (billing.yaml Payment)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    payment_id: UUID
+    ledger_id: UUID
+    amount_paid: Money
+    payment_channel: PaymentChannel
+    reference_no: str | None = None
+    proof_blob_url: str | None = None
+    verification_sts: VerificationStatus
+    verified_by: str | None = None
+    paid_at: datetime
+
+
+class ExpenseOut(BaseModel):
+    """expenses ORM output (infra/db/002_billing.sql)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    expense_id: UUID
+    category: str
+    description: str
+    amount: Money
+    expense_date: date
+    recorded_by: str
+    created_at: datetime
