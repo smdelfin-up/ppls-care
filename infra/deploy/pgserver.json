@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "adminUser": { "type": "string" },
+    "adminPassword": { "type": "securestring" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+      "apiVersion": "2022-12-01",
+      "name": "ppls-care-pg",
+      "location": "eastasia",
+      "properties": {
+        "administratorLogin": "[parameters('adminUser')]",
+        "administratorLoginPassword": "[parameters('adminPassword')]",
+        "version": "16",
+        "storageProfile": {
+          "storageSizeGB": 32,
+          "storageType": "Premium_LRS"
+        }
+      },
+      "sku": {
+        "name": "Standard_D2s_v3",
+        "tier": "GeneralPurpose"
+      }
+    }
+  ]
+}

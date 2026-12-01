@@ -80,6 +80,25 @@ class Lead(BaseModel):
     updated_at: datetime | None = None
 
 
+class LeadOut(BaseModel):
+    """inquiry_leads output for the leads management endpoints (P-3.5)."""
+
+    lead_id: UUID
+    parent_name: str
+    contact_no: str
+    target_level: str
+    source: str
+    lead_status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class StatusUpdate(BaseModel):
+    """POST /v1/admissions/leads/{leadId}/status request body."""
+
+    status: str
+
+
 class GuardianIn(BaseModel):
     """Guardian insert payload (enroll)."""
 

@@ -16,10 +16,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from middleware import EnvelopeMiddleware, IdempotencyMiddleware
 
-from ppls_core.config import get_settings
+from config import get_settings
+from ppls_core.blobs import BlobDocumentStore
 from ppls_core.db import create_engine, create_session_factory
+from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
-from routers import inquiries
+from routers import inquiries, leads
 
 SERVICE_NAME = "admissions-svc"
 SERVICE_VERSION = "1.0.0"
@@ -27,14 +29,24 @@ SERVICE_VERSION = "1.0.0"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create the async DB engine on startup, dispose it on shutdown."""
+    """Create shared infra (DB engine, blob store, Event Grid) on startup."""
     settings = get_settings()
     engine = create_engine(settings.DATABASE_URL)
     app.state.db_engine = engine
     app.state.db_session_factory = create_session_factory(engine)
+    app.state.blob_store = BlobDocumentStore(
+        settings.BLOB_CONNECTION_STRING,
+        container=settings.BLOB_CONTAINER,
+    )
+    app.state.event_grid = EventGridPublisher(
+        settings.EVENTGRID_TOPIC_ENDPOINT,
+        settings.EVENTGRID_TOPIC_KEY,
+    )
     try:
         yield
     finally:
+        await app.state.blob_store.close()
+        await app.state.event_grid.close()
         await engine.dispose()
 
 
@@ -94,6 +106,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(inquiries.router)
+    app.include_router(leads.router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # --- Azure Blob Storage (student docs / receipts) ---
     BLOB_CONNECTION_STRING: str = Field(..., description="Azure Blob Storage connection string")
+    BLOB_CONTAINER: str = Field("ppls-docs", description="Blob container for document uploads")
 
     # --- Notification provider for engagement-svc ---
     NOTIFICATION_PROVIDER: Literal["acs", "android_gateway"] = Field(

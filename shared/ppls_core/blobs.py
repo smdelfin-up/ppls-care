@@ -11,7 +11,7 @@ import base64
 import hashlib
 import hmac
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -36,6 +36,11 @@ class BlobDocumentStore:
         self._base = f"{protocol}://{self._account}.{suffix}"
         self._container = container
         self._client = httpx.AsyncClient(timeout=30.0)
+
+    @property
+    def container(self) -> str:
+        """Name of the container this store operates on."""
+        return self._container
 
     def _auth_headers(
         self,
@@ -101,6 +106,46 @@ class BlobDocumentStore:
         resp = await self._client.get(url, headers=headers)
         resp.raise_for_status()
         return resp.content
+
+    def generate_read_sas(self, path: str, expires_at: datetime) -> tuple[str, datetime]:
+        """Return a read-only Shared Access Signature URL for blob ``path``.
+
+        Implements the Azure Blob SAS (Shared Key) algorithm for API version
+        ``2021-08-06``. ``path`` may be a container-relative path or a
+        ``blob://container/path`` URI. The returned URL grants read (``r``)
+        access to the single blob until ``expires_at``. Must be validated
+        against a live account (QA-03).
+        """
+        blob = path.lstrip("/")
+        prefix = f"blob://{self._container}/"
+        if blob.startswith(prefix):
+            blob = blob[len(prefix):]
+        version = "2021-08-06"
+        permissions = "r"
+        expiry = expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+        canonicalized_resource = f"/blobstore/{self._account}/{self._container}/{blob}"
+        string_to_sign = "\n".join(
+            [
+                permissions,             # 1. Permissions
+                "",                     # 2. ReadAccessPolicyID
+                "",                     # 3. WriteAccessPolicyID
+                "",                     # 4. StartDateTime
+                expiry,                 # 5. ExpiryDateTime
+                canonicalized_resource,  # 6. CanonicalizedResource
+                "",                     # 7. CanonicalizedHeaders
+                version,                # 8. API version
+                "",                     # 9. NewerVersion
+                "",                     # 10. EncryptionKeySHA256
+                "",                     # 11. EncryptionScope
+            ]
+        )
+        key = base64.b64decode(self._key)
+        signature = base64.b64encode(
+            hmac.new(key, string_to_sign.encode("utf-8"), hashlib.sha256).digest()
+        ).decode("ascii")
+        params = {"sv": version, "sp": permissions, "se": expiry, "sr": "b", "sig": signature}
+        url = f"{self._base}/{self._container}/{quote(blob)}?{urlencode(params)}"
+        return url, expires_at
 
     async def close(self) -> None:
         await self._client.aclose()

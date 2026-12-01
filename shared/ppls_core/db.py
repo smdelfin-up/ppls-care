@@ -6,6 +6,9 @@ schema-scoped role. Pool configuration: pool_size=10, max_overflow=20.
 
 from __future__ import annotations
 
+from typing import AsyncIterator
+
+from fastapi import Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -44,3 +47,15 @@ async def init_db(engine: AsyncEngine) -> None:
     """Verify database connectivity by pinging the connection."""
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))
+
+
+async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency yielding an ``AsyncSession`` for the request.
+
+    The session factory is created in the service ``lifespan`` and stored on
+    ``app.state.db_session_factory``. The session is closed when the request
+    completes; committing or rolling back is the endpoint's responsibility.
+    """
+    factory: async_sessionmaker[AsyncSession] = request.app.state.db_session_factory
+    async with factory() as session:
+        yield session

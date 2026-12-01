@@ -15,7 +15,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "shared")
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://ppls:ppls_dev_password@localhost:5432/ppls_care"
 os.environ.setdefault("EVENTGRID_TOPIC_ENDPOINT", "http://localhost")
 os.environ.setdefault("EVENTGRID_TOPIC_KEY", "dev")
-os.environ.setdefault("BLOB_CONNECTION_STRING", "UseDevelopmentStorage=true")
+os.environ.setdefault(
+    "BLOB_CONNECTION_STRING",
+    "DefaultEndpointsProtocol=https;AccountName=ppls-dev;AccountKey=ZGV2LWtleS1ub3QtcmVhbA==;EndpointSuffix=core.windows.net",
+)
 os.environ.setdefault("JWT_AUDIENCE", "ppls-care")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
