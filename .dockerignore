@@ -1,0 +1,17 @@
+# Keep the Docker build context minimal. The admissions-svc Dockerfile only
+# needs services/ and shared/; everything else is excluded to keep the context
+# small (and to avoid shipping .git, which is large and lives in a
+# Google Drive-synced folder).
+.git
+.github
+docs
+frontend
+tests
+infra
+openapi
+docker
+*.md
+.gitignore
+.editorconfig
+Makefile
+pyproject.toml

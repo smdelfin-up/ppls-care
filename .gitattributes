@@ -1,0 +1,3 @@
+# Normalize line endings for text files across platforms.
+# Stored as LF in the repo; CRLF on Windows checkout.
+* text=auto
