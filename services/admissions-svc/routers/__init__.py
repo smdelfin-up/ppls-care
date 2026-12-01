@@ -1,5 +1,5 @@
 """HTTP routers for admissions-svc."""
 
-from . import inquiries, leads
+from . import enrollment, inquiries, leads
 
-__all__ = ["inquiries", "leads"]
+__all__ = ["enrollment", "inquiries", "leads"]
