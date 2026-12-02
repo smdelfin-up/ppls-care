@@ -1,9 +1,11 @@
 """engagement-svc — FastAPI application factory.
 
 Builds the engagement microservice app: JSON request logging (via
-``ppls_core``), CORS from shared settings, a liveness probe, and (to be
-wired in later prompts) the announcement/feedback routers and the
-``PaymentVerified``/``InvoiceDue`` event consumers.
+``ppls_core``), CORS from shared settings, a liveness probe, the
+announcement publish endpoint (P-5.4)
+``POST /v1/engagement/announcements``, and (to be wired in later prompts)
+the feedback router and the ``PaymentVerified``/``InvoiceDue`` event
+consumers.
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
+
+from routers import announcements
 
 SERVICE_NAME = "engagement-svc"
 SERVICE_VERSION = "1.0.0"
@@ -96,5 +100,7 @@ def create_app() -> FastAPI:
     async def healthz() -> dict[str, str]:
         """Liveness probe for Container Apps."""
         return {"status": "ok"}
+
+    app.include_router(announcements.router)
 
     return app
