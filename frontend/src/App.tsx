@@ -1,19 +1,29 @@
 import { useState } from 'react';
+import { mintDevToken, useAuth } from './auth/AuthContext';
 import { Sidebar, visibleNavItems } from './components/Sidebar';
 import { API_BASE_URL } from './config';
 import { ROLES, type Role } from './types/roles';
 
 export default function App() {
-  // Dev-only role preview: P-6.2 replaces this with the AuthContext decoded
-  // from the Entra JWT role claim.
-  const [role, setRole] = useState<Role>('principal');
+  const { user, setToken } = useAuth();
   const [activePath, setActivePath] = useState('/');
 
+  if (!user) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-100 text-slate-900">
+        <DevSignIn onSignIn={(role) => setToken(mintDevToken(role))} />
+      </div>
+    );
+  }
+
+  // Multi-role principals: the sidebar highlights the first granted role;
+  // per-page gates use useRequireRole() instead.
+  const role = user.roles[0] ?? 'prospective_parent';
   const items = visibleNavItems(role);
   const current = items.find((item) => item.path === activePath) ?? items[0];
 
   const changeRole = (next: Role) => {
-    setRole(next);
+    setToken(mintDevToken(next));
     setActivePath('/');
   };
 
@@ -44,10 +54,50 @@ export default function App() {
               Placeholder page for <code className="font-mono">{current.path}</code> — routes
               land in later Phase 6 prompts.
             </p>
-            <p className="mt-2 text-sm text-slate-500">API base URL: {API_BASE_URL}</p>
+            <p className="mt-2 text-sm text-slate-500">
+              Signed in as {user.userId} ({user.roles.join(', ') || 'no roles'}) · API base URL:{' '}
+              {API_BASE_URL}
+            </p>
           </div>
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Dev sign-in: mints a local unsigned JWT for the selected role so the real
+ * AuthContext decode pipeline runs without a live Entra tenant.
+ */
+function DevSignIn({ onSignIn }: { onSignIn: (role: Role) => void }) {
+  const [role, setRole] = useState<Role>('principal');
+  return (
+    <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <h1 className="text-lg font-semibold">PPLS-CARE sign in</h1>
+      <p className="mt-1 text-sm text-slate-500">
+        Dev environment — pick a role to mint a local JWT. Entra sign-in lands in a later prompt.
+      </p>
+      <label className="mt-4 block text-sm text-slate-600">
+        Role
+        <select
+          value={role}
+          onChange={(e) => setRole(e.target.value as Role)}
+          className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+        >
+          {ROLES.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        onClick={() => onSignIn(role)}
+        className="mt-4 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+      >
+        Continue as {role}
+      </button>
     </div>
   );
 }

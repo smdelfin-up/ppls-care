@@ -1,0 +1,152 @@
+/**
+ * Gateway API types (P-6.2) — mirror `openapi/gateway.yaml`
+ * `components/schemas` 1:1. Keep in sync when the spec changes.
+ */
+
+export type LeadStatus =
+  | 'New Inquiry'
+  | 'School Tour'
+  | 'Pending Docs'
+  | 'Enrolled'
+  | 'Withdrawn';
+
+export interface InquiryCreate {
+  name: string;
+  contact: string;
+  source: string;
+  level_of_interest: string;
+}
+
+export interface Lead {
+  lead_id: string;
+  child_name: string;
+  child_dob?: string;
+  target_level?: string;
+  parent_name?: string;
+  contact_no?: string;
+  email?: string | null;
+  lead_status: LeadStatus;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface GuardianInput {
+  full_name: string;
+  mobile_no: string;
+  email: string;
+  relationship?: string;
+}
+
+export interface StudentInput {
+  full_name: string;
+  dob: string;
+}
+
+export interface LeadEnroll {
+  guardian: GuardianInput;
+  student: StudentInput;
+  level_enrolled: string;
+  school_year: string;
+}
+
+export type EnrollmentStatus = 'Active' | 'Inactive' | 'Graduated' | 'Withdrawn';
+
+export interface Student {
+  student_id: string;
+  lead_id?: string;
+  guardian_id?: string;
+  full_name: string;
+  dob?: string;
+  level_enrolled: string;
+  enrollment_status: EnrollmentStatus;
+  enrolled_at?: string;
+}
+
+export interface SasUrl {
+  url: string;
+  expires_at: string;
+}
+
+export type LedgerStatus = 'Open' | 'Partially Paid' | 'Paid' | 'Overdue';
+
+export type InstallmentStatus = 'Unpaid' | 'Paid' | 'Overdue';
+
+export interface Installment {
+  due_date: string;
+  amount: number;
+  status: InstallmentStatus;
+}
+
+export interface Ledger {
+  student_ref_id: string;
+  school_year?: string;
+  level_name?: string;
+  sibling_disc_pct?: number;
+  total_due: number;
+  balance: number;
+  ledger_status: LedgerStatus;
+  installments: Installment[];
+  created_at?: string;
+}
+
+export type PaymentChannel = 'Cash' | 'GCash' | 'Maya' | 'Bank Transfer';
+
+export type VerificationStatus = 'Pending' | 'Verified' | 'Rejected';
+
+export interface ProofSubmit {
+  ledger_id: string;
+  amount_paid: number;
+  payment_channel: PaymentChannel;
+  proof_url: string;
+  reference_no?: string;
+}
+
+export interface Payment {
+  payment_id: string;
+  ledger_id: string;
+  amount_paid: number;
+  payment_channel: PaymentChannel;
+  reference_no?: string | null;
+  proof_blob_url?: string | null;
+  verification_sts: VerificationStatus;
+  verified_by?: string | null;
+  paid_at?: string;
+}
+
+export type PaymentDecision = 'Verified' | 'Rejected';
+
+export interface AnnouncementCreate {
+  title: string;
+  body: string;
+  target_audience?: string;
+}
+
+export interface AnnouncementOut {
+  announcement_id: string;
+  title: string;
+  body: string;
+  target_audience: string;
+  posted_by_role: string;
+  published_at: string;
+}
+
+export type FeedbackStatus = 'Open' | 'Answered' | 'Closed';
+
+export interface FeedbackCreate {
+  category?: string;
+  message: string;
+}
+
+export interface FeedbackOut {
+  feedback_id: string;
+  guardian_ref_id?: string;
+  category?: string;
+  message: string;
+  status: FeedbackStatus;
+  admin_reply?: string | null;
+  submitted_at?: string;
+}
+
+export interface FeedbackReply {
+  admin_reply: string;
+}
