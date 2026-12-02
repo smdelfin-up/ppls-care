@@ -4,12 +4,14 @@ import { mintDevToken, useAuth } from './auth/AuthContext';
 import { Sidebar, visibleNavItems } from './components/Sidebar';
 import { API_BASE_URL } from './config';
 import InquiryForm from './pages/InquiryForm';
+import LeadPipeline from './pages/LeadPipeline';
 import { ROLES, type Role } from './types/roles';
 
 /**
- * P-6.3 routing:
+ * Routing (P-6.3/P-6.4):
  * - `/`    public inquiry intake (QA-01) — no auth.
- * - `/app` staff shell, auth-gated (DevSignIn when unauthenticated).
+ * - `/app` staff shell, auth-gated (DevSignIn when unauthenticated); the
+ *          sidebar's "Leads" item renders the P-6.4 lead pipeline.
  */
 export default function App() {
   return (
@@ -71,6 +73,9 @@ function StaffApp() {
           </div>
         </header>
         <main className="flex-1 overflow-auto p-6">
+          {current.path === '/leads' ? (
+            <LeadPipeline />
+          ) : (
           <div className="rounded-lg border border-slate-200 bg-white p-6">
             <p>
               Placeholder page for <code className="font-mono">{current.path}</code> — routes
@@ -81,6 +86,7 @@ function StaffApp() {
               {API_BASE_URL}
             </p>
           </div>
+          )}
         </main>
       </div>
     </div>
