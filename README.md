@@ -23,7 +23,7 @@ frontend on Azure Static Web Apps.
 | 2 | OpenAPI contracts | ✅ 4/4 |
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
-| 5 | engagement-svc | 🟡 5/7 |
+| 5 | engagement-svc | 🟡 6/7 |
 | 6 | Frontend (React/TS/Tailwind) | ⏳ 0/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
@@ -38,7 +38,7 @@ HS256 RBAC middleware.
 
 **billing-svc** is complete (11 of 11 prompts): the app factory + `/healthz`, SQLAlchemy models, Pydantic schemas, the `StudentEnrolled` ledger-init consumer (idempotent, applies `sibling_disc_pct`), `GET /v1/billing/ledgers/{studentId}` (owner-gated), `POST /v1/billing/payments/proof` (creates a `Pending` payment without touching the balance), the **payment verify endpoint** (`PATCH /v1/billing/payments/{payment_id}/verify`) that marks a payment `Verified`/`Rejected`, decrements the ledger balance on verify (NUMERIC(10,2), floored at 0; status `Partially Paid`/`Paid`), guards re-verify with 409, and emits the `billing.payment.verified` event (QA-05), plus **expense entry** (`POST /v1/billing/expenses`, Principal/Admin, `amount` > 0, `recorded_by` from the JWT) and the **cash-flow endpoint** (`GET /v1/billing/cashflow?from=&to=`) that aggregates verified collections minus expenses over the window (QA-06), plus the **InvoiceDue scheduler** (`POST /v1/billing/jobs/invoice-due/run`, Principal/Admin) that scans open/partially-paid ledgers, flags past-due ones `Overdue`, and emits the `billing.invoice.due` event (`{ledger_id, student_ref_id, due_date, balance}`) for upcoming/overdue installments — due date is the ledger `created_at` (due at enrollment), since the billing schema has no installments table, plus **receipt generation** on `billing.payment.verified` (Verified decisions only): a reportlab-flowable PDF (A4; the Jinja2 `templates/receipt.html` is the canonical layout reference — reportlab 4.5.1 has no HTML parser) uploaded to the `ppls-receipts` Blob container via the shared `BlobDocumentStore`, with the `blob://` URI persisted to `billing.payments.receipt_blob_path` (idempotent — re-delivered events never re-upload), plus a **Dockerfile + local run** (same pattern as admissions-svc: repo-root build context, `PYTHONPATH=/app/shared`, port 8000, deps = admissions set + `jinja2` + `reportlab`; `docker build` succeeds and the container's `/healthz` → 200). Endpoints are gated by the shared HS256 RBAC middleware.
 
-**engagement-svc** is in progress (5 of 7 prompts): the app factory + `/healthz` (same pattern as
+**engagement-svc** is in progress (6 of 7 prompts): the app factory + `/healthz` (same pattern as
 P-3.1: JSON request logging, CORS from shared settings, lifespan creating the async engine +
 Event Grid publisher, uvicorn on port 8002), the SQLAlchemy models
 `Announcement` → `engagement.announcements` and `Feedback` → `engagement.parent_feedback`
@@ -53,7 +53,14 @@ result as a structured log line), plus the **feedback endpoints** (`routers/feed
 `POST /v1/engagement/feedback` (Enrolled Parent; `guardian_ref_id` from the JWT claim, never the
 body; row starts `Open`), `GET /v1/engagement/feedback` (Principal/Admin, Admin/Finance; newest
 first), and `PATCH /v1/engagement/feedback/{id}` (same staff roles; sets `admin_reply` +
-`status='Answered'`; 404 unknown, 409 already `Closed`).
+`status='Answered'`; 404 unknown, 409 already `Closed`), plus the **event consumers**
+(`consumers/payments.py`, `POST /v1/engagement/events`, same Event Grid webhook pattern as
+billing-svc): `billing.payment.verified` (Verified decisions only) → "payment received"
+notification to the parent, `billing.invoice.due` → "installment due/overdue" reminder
+(overdue when `due_date` < today), dispatched through the `NOTIFICATION_PROVIDER` stub
+(audience = `student_ref_id`); idempotent per event id via the new
+`engagement.processed_events` dedup table (`INSERT … ON CONFLICT (event_id) DO NOTHING`
+before dispatch — re-delivered events never re-notify).
 
 ## Repository layout (monorepo)
 

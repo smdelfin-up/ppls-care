@@ -5,8 +5,9 @@ Builds the engagement microservice app: JSON request logging (via
 announcement publish endpoint (P-5.4)
 ``POST /v1/engagement/announcements``, the feedback endpoints (P-5.5)
 ``POST/GET /v1/engagement/feedback`` and
-``PATCH /v1/engagement/feedback/{id}``, and (to be wired in later prompts)
-the ``PaymentVerified``/``InvoiceDue`` event consumers.
+``PATCH /v1/engagement/feedback/{id}``, and the
+``PaymentVerified``/``InvoiceDue`` event consumers (P-5.6) at
+``POST /v1/engagement/events``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
 
+from consumers import payments
 from routers import announcements, feedback
 
 SERVICE_NAME = "engagement-svc"
@@ -104,5 +106,6 @@ def create_app() -> FastAPI:
 
     app.include_router(announcements.router)
     app.include_router(feedback.router)
+    app.include_router(payments.router)
 
     return app

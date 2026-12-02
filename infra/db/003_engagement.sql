@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS engagement.announcements (
     published_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+-- Event Grid delivery dedup (P-5.6): one row per consumed event id so a
+-- re-delivered event never triggers a second notification.
+CREATE TABLE IF NOT EXISTS engagement.processed_events (
+    event_id     UUID         PRIMARY KEY,
+    event_type  VARCHAR(100) NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Parent feedback / inquiries. status: Open / Answered / Closed.
 CREATE TABLE IF NOT EXISTS engagement.parent_feedback (
     feedback_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
