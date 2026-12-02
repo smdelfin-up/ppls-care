@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **48 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
+> **49 of 73** prompts done — **Phases 0–6 complete**, Phases 7–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | 🟡 8/9 |
+| 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -116,7 +116,17 @@ inline reply via `PATCH /v1/engagement/feedback/{id}` (reply input disabled for 
 matching the backend 409 guard; Open/Answered/Closed badges); Enrolled Parents get a category +
 message form via `POST /v1/engagement/feedback` (`guardian_ref_id` is extracted server-side from
 the JWT, never from the request body). Sidebar: the "Feedback" item now includes `enrolled_parent`.
-Verified: `npm run build` exits 0.
+Verified: `npm run build` exits 0. Deploy (P-6.9): `npm run build` runs `tsc --noEmit &&
+vite build` and emits the static site to `frontend/dist/` (index.html + hashed assets). The
+single API entry point is `VITE_API_BASE_URL` (see `frontend/.env.example`) — set it to the
+Azure API Management gateway URL as a build argument / Static Web Apps environment variable in
+production; it is inlined at build time by Vite. `frontend/public/staticwebapp.config.json`
+(copied to the root of `dist/` by Vite) provides the Azure Static Web Apps SPA fallback (all
+non-file routes rewrite to `/index.html` so
+react-router deep links such as `/dashboard/ledger` survive a hard refresh); no SWA Functions
+(`api_location`) are needed because the backend services are separate containers behind the
+gateway. The real Bicep module for the Static Web App lands in Phase 7 —
+`infra/staticwebapp.bicep` is a documented placeholder.
 
 ## Repository layout (monorepo)
 
