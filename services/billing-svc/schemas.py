@@ -157,6 +157,18 @@ class CashFlowOut(BaseModel):
     cashflow: Decimal
 
 
+class InvoiceDueRun(BaseModel):
+    """POST /v1/billing/jobs/invoice-due/run request body (P-4.9).
+
+    ``now`` pins the scan date (defaults to today, UTC) so the timer job is
+    testable; ``upcoming_days`` is the forward window (inclusive) in which
+    an installment is considered "upcoming".
+    """
+
+    now: date | None = None
+    upcoming_days: int = Field(default=30, ge=1, le=365)
+
+
 class VerifyPayment(BaseModel):
     """PATCH /v1/billing/payments/{payment_id}/verify request body (P-4.7, QA-05).
 

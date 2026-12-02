@@ -5,7 +5,8 @@ Builds the billing microservice app: JSON request logging (via
 ``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers,
 and the ledger read endpoint (P-4.5) ``GET /v1/billing/ledgers/{studentId}``,
 and the proof-of-payment upload endpoint (P-4.6)
-``POST /v1/billing/payments/proof``.
+``POST /v1/billing/payments/proof``, plus the InvoiceDue job trigger
+(P-4.9) ``POST /v1/billing/jobs/invoice-due/run``.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
 
 from consumers import enrolled
-from routers import cashflow, expenses, ledgers, payments, verify
+from routers import cashflow, expenses, invoice_due, ledgers, payments, verify
 
 SERVICE_NAME = "billing-svc"
 SERVICE_VERSION = "1.0.0"
@@ -107,5 +108,6 @@ def create_app() -> FastAPI:
     app.include_router(verify.router)
     app.include_router(expenses.router)
     app.include_router(cashflow.router)
+    app.include_router(invoice_due.router)
 
     return app
