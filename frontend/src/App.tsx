@@ -9,16 +9,19 @@ import LedgerPage from './pages/Ledger';
 import LeadPipeline from './pages/LeadPipeline';
 import VerifyPayments from './pages/VerifyPayments';
 import CashFlow from './pages/CashFlow';
+import Announcements from './pages/Announcements';
+import Feedback from './pages/Feedback';
 import { ROLES, type Role } from './types/roles';
 
 /**
- * Routing (P-6.3/P-6.4/P-6.5/P-6.6/P-6.7):
+ * Routing (P-6.3/P-6.4/P-6.5/P-6.6/P-6.7/P-6.8):
  * - `/`    public inquiry intake (QA-01) — no auth.
  * - `/app` staff shell, auth-gated (DevSignIn when unauthenticated); the
  *          sidebar's "Leads" item renders the P-6.4 lead pipeline,
  *          "Enrollment" the P-6.5 enrollment + docs view, "My Ledger" the
- *          P-6.6 ledger + proof-of-payment view, and "Verify Payments" /
- *          "Cash Flow" the P-6.7 finance views.
+ *          P-6.6 ledger + proof-of-payment view, "Verify Payments" /
+ *          "Cash Flow" the P-6.7 finance views, and "Announcements" /
+ *          "Feedback" the P-6.8 engagement views.
  */
 export default function App() {
   return (
@@ -90,6 +93,10 @@ function StaffApp() {
             <VerifyPayments />
           ) : current.path === '/billing/cashflow' ? (
             <CashFlow />
+          ) : current.path === '/announcements' ? (
+            <Announcements />
+          ) : current.path === '/feedback' ? (
+            <Feedback />
           ) : (
           <div className="rounded-lg border border-slate-200 bg-white p-6">
             <p>

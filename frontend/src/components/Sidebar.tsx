@@ -39,7 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: 'Feedback',
     path: '/feedback',
-    roles: ['principal', 'admin_finance'],
+    roles: ['principal', 'admin_finance', 'enrolled_parent'],
   },
   {
     label: 'My Ledger',

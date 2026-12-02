@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **47 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
+> **48 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | 🟡 7/9 |
+| 6 | Frontend (React/TS/Tailwind) | 🟡 8/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -105,7 +105,18 @@ library). Verified: `npm run build` exits 0
 Library: role-gated button renders/hides per the JWT `roles` claim; inquiry form shows inline
 errors on invalid submit and the tracking UUID on success; `createInquiry` 201 round-trip against
 a live stub HTTP server; lead pipeline groups leads by status with the status action hidden for
-Teacher), and `npm run dev` serves the app on :5173.
+Teacher), and `npm run dev` serves the app on :5173. Engagement views (P-6.8):
+`src/pages/Announcements.tsx` (`/announcements`) — staff-only composer (Principal, Admin/Finance,
+Teacher) calling `POST /v1/engagement/announcements` with a title/body/audience form
+(All Parents / Kinder 1–3; QA-07 note that publishing dispatches a notification to the audience);
+the "published" list is session-local React state because the backend (P-5.4) implements only the
+publish endpoint — no GET list endpoint exists yet. `src/pages/Feedback.tsx` (`/feedback`) —
+role-gated: staff (Principal, Admin/Finance) get the list via `GET /v1/engagement/feedback` with
+inline reply via `PATCH /v1/engagement/feedback/{id}` (reply input disabled for `Closed` rows,
+matching the backend 409 guard; Open/Answered/Closed badges); Enrolled Parents get a category +
+message form via `POST /v1/engagement/feedback` (`guardian_ref_id` is extracted server-side from
+the JWT, never from the request body). Sidebar: the "Feedback" item now includes `enrolled_parent`.
+Verified: `npm run build` exits 0.
 
 ## Repository layout (monorepo)
 
