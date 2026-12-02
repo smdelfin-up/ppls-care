@@ -81,6 +81,7 @@ class Payment(UUIDPrimaryKeyMixin, Base):
     paid_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
+    receipt_blob_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
 class Expense(UUIDPrimaryKeyMixin, Base):

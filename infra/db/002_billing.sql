@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS billing.payments (
     verification_sts VARCHAR(20) NOT NULL DEFAULT 'Pending'
         CHECK (verification_sts IN ('Pending', 'Verified', 'Rejected')),
     verified_by     VARCHAR(128),
-    paid_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    paid_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    receipt_blob_path VARCHAR(255)
 );
 
 -- School expenditures for cash-flow reporting.
@@ -61,3 +62,7 @@ CREATE TABLE IF NOT EXISTS billing.expenses (
     recorded_by  VARCHAR(128) NOT NULL,
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+-- P-4.10 migration: receipt PDF location on payments (idempotent for
+-- databases created before this column existed).
+ALTER TABLE billing.payments ADD COLUMN IF NOT EXISTS receipt_blob_path VARCHAR(255);

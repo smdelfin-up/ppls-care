@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!--
+  PPLS-CARE — official receipt layout (P-4.10).
+
+  Canonical layout for the payment receipt. Rendered to HTML by
+  ``services.receipt.render_receipt_html`` (Jinja2); the PDF produced by
+  ``services.receipt.render_receipt_pdf`` mirrors this layout field-for-field
+  (reportlab 4.x ships no HTML parser, so the PDF is built from flowables
+  driven by the same ``ReceiptData``).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Receipt {{ receipt_no }}</title>
+</head>
+<body>
+  <h1>{{ school_name }}</h1>
+  <h2>Official Receipt</h2>
+  <table border="1">
+    <tr><td><b>Receipt No.</b></td><td>{{ receipt_no }}</td></tr>
+    <tr><td><b>Date</b></td><td>{{ paid_at }}</td></tr>
+    <tr><td><b>Student</b></td><td>{{ student_ref_id }}</td></tr>
+    <tr><td><b>Level</b></td><td>{{ level_name }} ({{ school_year }})</td></tr>
+    <tr><td><b>Channel</b></td><td>{{ payment_channel }}</td></tr>
+    <tr><td><b>Reference No.</b></td><td>{{ reference_no }}</td></tr>
+    <tr><td><b>Amount Paid</b></td><td>{{ amount_paid }}</td></tr>
+    <tr><td><b>Balance</b></td><td>{{ balance }}</td></tr>
+    <tr><td><b>Ledger Status</b></td><td>{{ ledger_status }}</td></tr>
+    <tr><td><b>Verified By</b></td><td>{{ verified_by }}</td></tr>
+  </table>
+  <p>Thank you for your payment.</p>
+</body>
+</html>

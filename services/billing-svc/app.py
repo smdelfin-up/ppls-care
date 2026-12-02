@@ -3,10 +3,11 @@
 Builds the billing microservice app: JSON request logging (via
 ``ppls_core``), CORS from shared settings, a liveness probe, the
 ``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers,
-and the ledger read endpoint (P-4.5) ``GET /v1/billing/ledgers/{studentId}``,
-and the proof-of-payment upload endpoint (P-4.6)
-``POST /v1/billing/payments/proof``, plus the InvoiceDue job trigger
-(P-4.9) ``POST /v1/billing/jobs/invoice-due/run``.
+the ``PaymentVerified`` receipt consumer (P-4.10) that renders + stores the
+receipt PDF, the ledger read endpoint (P-4.5)
+``GET /v1/billing/ledgers/{studentId}``, and the proof-of-payment upload
+endpoint (P-4.6) ``POST /v1/billing/payments/proof``, plus the InvoiceDue
+job trigger (P-4.9) ``POST /v1/billing/jobs/invoice-due/run``.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ppls_core.blobs import BlobDocumentStore
 from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
@@ -24,6 +26,7 @@ from ppls_core.logging import get_logger
 
 from consumers import enrolled
 from routers import cashflow, expenses, invoice_due, ledgers, payments, verify
+from services.receipt import RECEIPTS_CONTAINER
 
 SERVICE_NAME = "billing-svc"
 SERVICE_VERSION = "1.0.0"
@@ -40,10 +43,15 @@ async def lifespan(app: FastAPI):
         settings.EVENTGRID_TOPIC_ENDPOINT,
         settings.EVENTGRID_TOPIC_KEY,
     )
+    app.state.blob_store = BlobDocumentStore(
+        settings.BLOB_CONNECTION_STRING,
+        container=RECEIPTS_CONTAINER,
+    )
     try:
         yield
     finally:
         await app.state.event_grid.close()
+        await app.state.blob_store.close()
         await engine.dispose()
 
 
