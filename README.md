@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | 🟡 3/9 |
+| 6 | Frontend (React/TS/Tailwind) | 🟡 4/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -83,11 +83,17 @@ surface as `ApiError` + auth events. The dev-only role switcher now mints a loca
 `react-router-dom` serves the **public** inquiry intake form at `/`
 (`src/pages/InquiryForm.tsx` — posts `InquiryCreate` to `POST /v1/admissions/inquiries`, inline
 validation mirroring the gateway schema, success screen shows the tracking UUID per QA-01) and the
-auth-gated staff shell (DevSignIn) at `/app`. Verified: `npm run build` exits 0
+auth-gated staff shell (DevSignIn) at `/app`. Lead pipeline (P-6.4): the staff shell's "Leads" nav
+item renders `src/pages/LeadPipeline.tsx` — a kanban of `GET /v1/admissions/leads` grouped by
+`lead_status` (New Inquiry → School Tour → Pending Docs → Enrolled → Withdrawn); read access is
+Principal/Admin/Teacher, and the per-card status dropdown (Principal/Admin only) calls
+`PATCH /v1/admissions/leads/{lead_id}/status` and moves the card from the server-returned lead.
+Verified: `npm run build` exits 0
 (tsc clean; Tailwind utilities compile into `dist/`), `npm test` passes (Vitest + Testing
 Library: role-gated button renders/hides per the JWT `roles` claim; inquiry form shows inline
 errors on invalid submit and the tracking UUID on success; `createInquiry` 201 round-trip against
-a live stub HTTP server), and `npm run dev` serves the app on :5173.
+a live stub HTTP server; lead pipeline groups leads by status with the status action hidden for
+Teacher), and `npm run dev` serves the app on :5173.
 
 ## Repository layout (monorepo)
 
