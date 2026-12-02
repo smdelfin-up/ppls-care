@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **43 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
+> **47 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | 🟡 4/9 |
+| 6 | Frontend (React/TS/Tailwind) | 🟡 7/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -88,7 +88,19 @@ item renders `src/pages/LeadPipeline.tsx` — a kanban of `GET /v1/admissions/le
 `lead_status` (New Inquiry → School Tour → Pending Docs → Enrolled → Withdrawn); read access is
 Principal/Admin/Teacher, and the per-card status dropdown (Principal/Admin only) calls
 `PATCH /v1/admissions/leads/{lead_id}/status` and moves the card from the server-returned lead.
-Verified: `npm run build` exits 0
+Enrollment (P-6.5): `src/pages/Enrollment.tsx` + `src/components/DocUpload.tsx` — lead
+enrollment (`POST /v1/admissions/leads/{lead_id}/enroll`) plus required-docs upload with SAS
+URL retrieval. My Ledger (P-6.6): `src/pages/Ledger.tsx` — role-gated ledger view
+(`GET /v1/billing/ledgers/{studentId}`; a parent's student id is prefilled from the JWT),
+installments table, and the proof-of-payment form (`POST /v1/billing/payments/proof`); the
+balance is shown read-only until admin verification (QA-05). Finance views (P-6.7):
+`src/pages/VerifyPayments.tsx` (`/billing/verify`) lists payments via the new staff endpoint
+`GET /v1/billing/payments[?verification_sts=...]` (added to billing-svc as `staff_router` in
+`routers/payments.py`) with Pending/Verified/Rejected/All filters and Verify/Reject buttons
+calling `PATCH /v1/billing/payments/{id}/verify`, and `src/pages/CashFlow.tsx`
+(`/billing/cashflow`) renders `GET /v1/billing/cashflow?from=&to=` as summary cards
+(collections / expenses / net, sign-colored) plus a Tailwind bar comparison (no chart
+library). Verified: `npm run build` exits 0
 (tsc clean; Tailwind utilities compile into `dist/`), `npm test` passes (Vitest + Testing
 Library: role-gated button renders/hides per the JWT `roles` claim; inquiry form shows inline
 errors on invalid submit and the tracking UUID on success; `createInquiry` 201 round-trip against

@@ -4,14 +4,21 @@ import { mintDevToken, useAuth } from './auth/AuthContext';
 import { Sidebar, visibleNavItems } from './components/Sidebar';
 import { API_BASE_URL } from './config';
 import InquiryForm from './pages/InquiryForm';
+import Enrollment from './pages/Enrollment';
+import LedgerPage from './pages/Ledger';
 import LeadPipeline from './pages/LeadPipeline';
+import VerifyPayments from './pages/VerifyPayments';
+import CashFlow from './pages/CashFlow';
 import { ROLES, type Role } from './types/roles';
 
 /**
- * Routing (P-6.3/P-6.4):
+ * Routing (P-6.3/P-6.4/P-6.5/P-6.6/P-6.7):
  * - `/`    public inquiry intake (QA-01) — no auth.
  * - `/app` staff shell, auth-gated (DevSignIn when unauthenticated); the
- *          sidebar's "Leads" item renders the P-6.4 lead pipeline.
+ *          sidebar's "Leads" item renders the P-6.4 lead pipeline,
+ *          "Enrollment" the P-6.5 enrollment + docs view, "My Ledger" the
+ *          P-6.6 ledger + proof-of-payment view, and "Verify Payments" /
+ *          "Cash Flow" the P-6.7 finance views.
  */
 export default function App() {
   return (
@@ -75,6 +82,14 @@ function StaffApp() {
         <main className="flex-1 overflow-auto p-6">
           {current.path === '/leads' ? (
             <LeadPipeline />
+          ) : current.path === '/enrollment' ? (
+            <Enrollment />
+          ) : current.path === '/billing/ledger' ? (
+            <LedgerPage />
+          ) : current.path === '/billing/verify' ? (
+            <VerifyPayments />
+          ) : current.path === '/billing/cashflow' ? (
+            <CashFlow />
           ) : (
           <div className="rounded-lg border border-slate-200 bg-white p-6">
             <p>

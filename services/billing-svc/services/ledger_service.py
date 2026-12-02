@@ -169,6 +169,7 @@ def build_ledger_out(
             )
         )
     return LedgerOut(
+        ledger_id=ledger.ledger_id,
         student_ref_id=ledger.student_ref_id,
         school_year=fee.school_year,
         level_name=fee.level_name,

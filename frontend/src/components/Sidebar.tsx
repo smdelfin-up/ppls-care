@@ -27,6 +27,11 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['principal', 'admin_finance', 'teacher'],
   },
   {
+    label: 'Enrollment',
+    path: '/enrollment',
+    roles: ['principal', 'admin_finance', 'teacher'],
+  },
+  {
     label: 'Announcements',
     path: '/announcements',
     roles: ['principal', 'admin_finance', 'teacher'],
@@ -45,6 +50,16 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Pay a Bill',
     path: '/billing/pay',
     roles: ['enrolled_parent', 'admin_finance'],
+  },
+  {
+    label: 'Verify Payments',
+    path: '/billing/verify',
+    roles: ['admin_finance', 'principal'],
+  },
+  {
+    label: 'Cash Flow',
+    path: '/billing/cashflow',
+    roles: ['admin_finance', 'principal'],
   },
   {
     label: 'Inquiry',

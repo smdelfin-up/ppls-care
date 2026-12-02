@@ -67,6 +67,14 @@ export interface SasUrl {
   expires_at: string;
 }
 
+/** POST /v1/admissions/leads/documents response (admissions-svc `routers/leads.py`). */
+export interface DocUploadResult {
+  document_id: string;
+  doc_type: string;
+  file_path: string;
+  file_size: number;
+}
+
 export type LedgerStatus = 'Open' | 'Partially Paid' | 'Paid' | 'Overdue';
 
 export type InstallmentStatus = 'Unpaid' | 'Paid' | 'Overdue';
@@ -78,6 +86,7 @@ export interface Installment {
 }
 
 export interface Ledger {
+  ledger_id: string;
   student_ref_id: string;
   school_year?: string;
   level_name?: string;
@@ -114,6 +123,15 @@ export interface Payment {
 }
 
 export type PaymentDecision = 'Verified' | 'Rejected';
+
+/** GET /v1/billing/cashflow response (billing-svc `CashFlowOut`, QA-06). */
+export interface CashFlow {
+  from_date: string;
+  to_date: string;
+  collections: number;
+  expenses: number;
+  cashflow: number;
+}
 
 export interface AnnouncementCreate {
   title: string;

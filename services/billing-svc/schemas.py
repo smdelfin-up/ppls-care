@@ -74,6 +74,7 @@ class LedgerOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    ledger_id: UUID
     student_ref_id: UUID
     school_year: str | None = None
     level_name: str | None = None

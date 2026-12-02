@@ -12,6 +12,8 @@ import { API_BASE_URL } from '../config';
 import type {
   AnnouncementCreate,
   AnnouncementOut,
+  CashFlow,
+  DocUploadResult,
   FeedbackCreate,
   FeedbackOut,
   FeedbackReply,
@@ -25,6 +27,7 @@ import type {
   ProofSubmit,
   SasUrl,
   Student,
+  VerificationStatus,
 } from './types';
 
 export class ApiError extends Error {
@@ -61,14 +64,15 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const headers: Record<string, string> = {};
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
   let res: Response;
   try {
     res = await fetch(url, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch (err) {
     throw new ApiError(0, err instanceof Error ? err.message : String(err));
@@ -109,6 +113,12 @@ export const api = {
   enrollLead: (leadId: string, body: LeadEnroll) =>
     apiFetch<Student>(`/v1/admissions/leads/${leadId}/enroll`, { method: 'POST', body }),
   getDocSasUrl: (docId: string) => apiFetch<SasUrl>(`/v1/admissions/docs/${docId}/sas`),
+  uploadDoc: (form: FormData, params: { guardian_id: string; doc_type: string }) =>
+    apiFetch<DocUploadResult>('/v1/admissions/leads/documents', {
+      method: 'POST',
+      body: form,
+      query: { guardian_id: params.guardian_id, doc_type: params.doc_type },
+    }),
 
   // billing
   getLedger: (studentId: string) => apiFetch<Ledger>(`/v1/billing/ledgers/${studentId}`),
@@ -116,6 +126,12 @@ export const api = {
     apiFetch<Payment>('/v1/billing/payments/proof', { method: 'POST', body }),
   verifyPayment: (paymentId: string, body: { decision: PaymentDecision }) =>
     apiFetch<Payment>(`/v1/billing/payments/${paymentId}/verify`, { method: 'PATCH', body }),
+  listPayments: (params: { verification_sts?: VerificationStatus } = {}) =>
+    apiFetch<Payment[]>('/v1/billing/payments', {
+      query: { verification_sts: params.verification_sts },
+    }),
+  getCashFlow: (from: string, to: string) =>
+    apiFetch<CashFlow>('/v1/billing/cashflow', { query: { from, to } }),
 
   // engagement
   publishAnnouncement: (body: AnnouncementCreate) =>

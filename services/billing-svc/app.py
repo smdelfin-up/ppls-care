@@ -113,6 +113,7 @@ def create_app() -> FastAPI:
     app.include_router(enrolled.router)
     app.include_router(ledgers.router)
     app.include_router(payments.router)
+    app.include_router(payments.staff_router)
     app.include_router(verify.router)
     app.include_router(expenses.router)
     app.include_router(cashflow.router)

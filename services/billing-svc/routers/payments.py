@@ -1,4 +1,4 @@
-"""Proof-of-payment upload endpoint (P-4.6).
+"""Proof-of-payment upload endpoint (P-4.6) + staff payment list (P-6.7).
 
 ``POST /v1/billing/payments/proof`` — JWT + RBAC (Enrolled Parent; staff
 Principal/Admin, Admin/Finance also allowed). Accepts a proof URL + reference
@@ -22,7 +22,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +30,7 @@ from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.rbac import Role, UserPrincipal, require_role
 
-from schemas import PaymentOut, ProofSubmit
+from schemas import PaymentOut, ProofSubmit, VerificationStatus
 
 router = APIRouter(
     prefix="/v1/billing/payments",
@@ -136,3 +136,63 @@ async def submit_proof(
         verified_by=row[7],
         paid_at=row[8],
     )
+
+
+# ---------------------------------------------------------------------------
+# Staff-only payment list (P-6.7) — separate router because the router-level
+# dependency above also allows Enrolled Parents (who may submit proof but must
+# not list other students' payments).
+# ---------------------------------------------------------------------------
+staff_router = APIRouter(
+    prefix="/v1/billing/payments",
+    tags=["payments"],
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_role(Role.PRINCIPAL, Role.ADMIN_FINANCE)),
+    ],
+)
+
+
+@staff_router.get("", response_model=list[PaymentOut])
+async def list_payments(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    verification_sts: Annotated[
+        VerificationStatus | None,
+        Query(description="Filter by verification status (default: all statuses)."),
+    ] = None,
+) -> list[PaymentOut]:
+    """List payments, newest first (staff: Principal/Admin, Admin/Finance)."""
+    where = ""
+    params: dict = {}
+    if verification_sts is not None:
+        where = "WHERE verification_sts = :sts"
+        params["sts"] = verification_sts.value
+    result = await db.execute(
+        text(
+            """
+            SELECT payment_id, ledger_id, amount_paid, payment_channel,
+                   reference_no, proof_blob_url, verification_sts,
+                   verified_by, paid_at
+            FROM billing.payments
+            """
+            + where
+            + """
+            ORDER BY paid_at DESC
+            """
+        ),
+        params,
+    )
+    return [
+        PaymentOut(
+            payment_id=row[0],
+            ledger_id=row[1],
+            amount_paid=row[2],
+            payment_channel=row[3],
+            reference_no=row[4],
+            proof_blob_url=row[5],
+            verification_sts=row[6],
+            verified_by=row[7],
+            paid_at=row[8],
+        )
+        for row in result.all()
+    ]

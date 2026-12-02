@@ -80,6 +80,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /v1/billing/payments:
+    get:
+      tags: [payments]
+      operationId: listPayments
+      summary: List payments (staff)
+      description: |
+        Lists payments, newest first. Optional `verification_sts` filter
+        (default: all statuses). Staff-only.
+      x-roles: [Principal/Admin, Admin/Finance]
+      parameters:
+        - name: verification_sts
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/VerificationStatus'
+      responses:
+        '200':
+          description: Payments, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/billing/payments/{paymentId}/verify:
     patch:
       tags: [payments]
@@ -164,8 +192,12 @@ components:
           enum: [Unpaid, Paid, Overdue]
     Ledger:
       type: object
-      required: [student_ref_id, total_due, balance, ledger_status, installments]
+      required: [ledger_id, student_ref_id, total_due, balance, ledger_status, installments]
       properties:
+        ledger_id:
+          type: string
+          format: uuid
+          description: Ledger primary key (used as `ledger_id` in ProofSubmit).
         student_ref_id:
           type: string
           format: uuid
