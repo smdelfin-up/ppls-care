@@ -1,0 +1,14 @@
+# PPLS-CARE engagement-svc runtime dependencies.
+fastapi>=0.162
+uvicorn[standard]>=0.54
+sqlalchemy[asyncio]>=2.1
+asyncpg>=0.32
+pydantic>=2.14
+pydantic-settings>=2.16
+PyJWT>=2.15
+httpx>=0.28
+# Notification provider SDKs (P-5.4 providers are stubs for now; these are
+# the real gateways they will call once wired up).
+firebase-admin>=6.5
+azure-communication-email>=1.1
+azure-identity>=1.19
