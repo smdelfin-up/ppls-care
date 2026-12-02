@@ -125,6 +125,38 @@ class ExpenseOut(BaseModel):
     created_at: datetime
 
 
+class ExpenseCreate(BaseModel):
+    """POST /v1/billing/expenses request body (P-4.8, QA-06).
+
+    ``amount`` is NUMERIC(10,2) and must be > 0 (mirrors the DDL CHECK
+    constraint). ``recorded_by`` is taken from the authenticated JWT, not the
+    request body, so it cannot be spoofed.
+    """
+
+    category: str = Field(min_length=1, max_length=60)
+    description: str = Field(min_length=1, max_length=255)
+    amount: Annotated[Decimal, AfterValidator(_round_money), Field(gt=0)]
+    expense_date: date
+
+
+class CashFlowOut(BaseModel):
+    """GET /v1/billing/cashflow response (P-4.8, QA-06).
+
+    All money values are NUMERIC(10,2). ``collections`` is the sum of
+    verified payments (``paid_at`` in window); ``expenses`` is the sum of
+    expenses (``expense_date`` in window); ``cashflow`` = collections −
+    expenses (may be negative).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    from_date: date
+    to_date: date
+    collections: Money
+    expenses: Money
+    cashflow: Decimal
+
+
 class VerifyPayment(BaseModel):
     """PATCH /v1/billing/payments/{payment_id}/verify request body (P-4.7, QA-05).
 

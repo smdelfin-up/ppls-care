@@ -22,7 +22,7 @@ from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
 
 from consumers import enrolled
-from routers import ledgers, payments, verify
+from routers import cashflow, expenses, ledgers, payments, verify
 
 SERVICE_NAME = "billing-svc"
 SERVICE_VERSION = "1.0.0"
@@ -105,5 +105,7 @@ def create_app() -> FastAPI:
     app.include_router(ledgers.router)
     app.include_router(payments.router)
     app.include_router(verify.router)
+    app.include_router(expenses.router)
+    app.include_router(cashflow.router)
 
     return app
