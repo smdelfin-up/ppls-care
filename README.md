@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **37 of 73** prompts done — **Phases 0–4 complete**, Phase 5 in progress, Phases 6–9 pending. Per-prompt tracking lives in
+> **41 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | ⏳ 0/9 |
+| 6 | Frontend (React/TS/Tailwind) | 🟡 1/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -64,6 +64,15 @@ before dispatch — re-delivered events never re-notify), plus a **Dockerfile + 
 (same pattern as admissions/billing: repo-root build context, `PYTHONPATH=/app/shared`,
 port 8000, deps = base set + `firebase-admin` + `azure-communication-email` +
 `azure-identity`; `docker build` succeeds and the container's `/healthz` → 200).
+
+**frontend** is scaffolded (P-6.1): a Vite + React 19 + TypeScript app with Tailwind CSS v3
+(base layout only — no business logic yet): a role-aware sidebar (`src/components/Sidebar.tsx`)
+that filters nav items by role (roles mirror `shared/ppls_core/rbac.py::Role`: principal,
+admin_finance, teacher, enrolled_parent, prospective_parent), a dev-only role-preview switcher
+(replaced by the AuthContext in P-6.2), and the API base URL defined from the `VITE_API_BASE_URL`
+env var (`src/config.ts`, `.env.example`; fallback `http://localhost:8000`). Verified:
+`npm run build` exits 0 (Tailwind utilities compile into `dist/`) and `npm run dev` serves the
+app on :5173.
 
 ## Repository layout (monorepo)
 
