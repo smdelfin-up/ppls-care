@@ -1,0 +1,46 @@
+// P-7.1 — Root module wiring for the PPLS-CARE Azure infrastructure.
+//
+// Build:  az bicep build --file infra/main.bicep
+// Deploy: az deployment group create \
+//           --resource-group <rg> \
+//           --template-file infra/main.bicep \
+//           --parameters infra/params/main.parameters.json
+//
+// Phase 7 modules land here as they are implemented:
+//   P-7.2  ./modules/postgres.bicep
+//   P-7.3  ./modules/containerapps.bicep
+//   P-7.4  ./modules/eventgrid.bicep
+//   P-7.5  ./modules/storagekeyvault.bicep
+//   P-7.6  ./modules/apimgmt.bicep + Static Web Apps (replaces the placeholder at infra/staticwebapp.bicep)
+
+@description('Deployment name prefix for all resources.')
+param deploymentName string = 'ppls-care'
+
+@description('Azure region for all resources.')
+param location string = resourceGroup().location
+
+@description('Address prefix for the VNet.')
+param vnetAddressPrefix string = '10.1.0.0/16'
+
+@description('Address prefix for the app subnet.')
+param appSubnetPrefix string = '10.1.1.0/24'
+
+@description('Address prefix for the data subnet.')
+param dataSubnetPrefix string = '10.1.2.0/24'
+
+module networkModule './modules/network.bicep' = {
+  name: '${deploymentName}-network'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    vnetAddressPrefix: vnetAddressPrefix
+    appSubnetPrefix: appSubnetPrefix
+    dataSubnetPrefix: dataSubnetPrefix
+  }
+}
+
+output vnetId string = networkModule.outputs.vnetId
+output vnetName string = networkModule.outputs.vnetName
+output appSubnetId string = networkModule.outputs.appSubnetId
+output dataSubnetId string = networkModule.outputs.dataSubnetId
+output nsgId string = networkModule.outputs.nsgId

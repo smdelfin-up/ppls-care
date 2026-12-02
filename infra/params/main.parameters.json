@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "parameters": {
+    "deploymentName": {
+      "value": "ppls-care"
+    },
+    "location": {
+      "value": "eastasia"
+    },
+    "vnetAddressPrefix": {
+      "value": "10.1.0.0/16"
+    },
+    "appSubnetPrefix": {
+      "value": "10.1.1.0/24"
+    },
+    "dataSubnetPrefix": {
+      "value": "10.1.2.0/24"
+    }
+  }
+}
