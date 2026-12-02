@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **42 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
+> **43 of 73** prompts done — **Phases 0–5 complete**, Phase 6 in progress, Phases 7–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -24,7 +24,7 @@ frontend on Azure Static Web Apps.
 | 3 | admissions-svc | ✅ 8/8 |
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
-| 6 | Frontend (React/TS/Tailwind) | 🟡 2/9 |
+| 6 | Frontend (React/TS/Tailwind) | 🟡 3/9 |
 | 7 | Azure Bicep infra | ⏳ 0/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
@@ -65,7 +65,8 @@ before dispatch — re-delivered events never re-notify), plus a **Dockerfile + 
 port 8000, deps = base set + `firebase-admin` + `azure-communication-email` +
 `azure-identity`; `docker build` succeeds and the container's `/healthz` → 200).
 
-**frontend** is scaffolded (P-6.1) with the API client + auth context (P-6.2): a Vite +
+**frontend** is scaffolded (P-6.1) with the API client + auth context (P-6.2) and the public
+inquiry intake (P-6.3): a Vite +
 React 19 + TypeScript app with Tailwind CSS v3 (base layout only — no business logic yet): a
 role-aware sidebar (`src/components/Sidebar.tsx`) that filters nav items by role (roles mirror
 `shared/ppls_core/rbac.py::Role`: principal, admin_finance, teacher, enrolled_parent,
@@ -78,10 +79,15 @@ session. `src/api/client.ts` is a typed `fetch` wrapper with one function per
 `openapi/gateway.yaml` operation (typed request/response schemas in `src/api/types.ts`); 401/403
 surface as `ApiError` + auth events. The dev-only role switcher now mints a local unsigned JWT
 (`mintDevToken`) so the real decode → role-gate pipeline runs without a live Entra tenant
-(optional `VITE_DEV_AUTH_TOKEN` skips the dev sign-in screen). Verified: `npm run build` exits 0
+(optional `VITE_DEV_AUTH_TOKEN` skips the dev sign-in screen). Routing (P-6.3):
+`react-router-dom` serves the **public** inquiry intake form at `/`
+(`src/pages/InquiryForm.tsx` — posts `InquiryCreate` to `POST /v1/admissions/inquiries`, inline
+validation mirroring the gateway schema, success screen shows the tracking UUID per QA-01) and the
+auth-gated staff shell (DevSignIn) at `/app`. Verified: `npm run build` exits 0
 (tsc clean; Tailwind utilities compile into `dist/`), `npm test` passes (Vitest + Testing
-Library: role-gated button renders/hides per the JWT `roles` claim), and `npm run dev` serves the
-app on :5173.
+Library: role-gated button renders/hides per the JWT `roles` claim; inquiry form shows inline
+errors on invalid submit and the tracking UUID on success; `createInquiry` 201 round-trip against
+a live stub HTTP server), and `npm run dev` serves the app on :5173.
 
 ## Repository layout (monorepo)
 
