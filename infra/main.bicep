@@ -38,6 +38,24 @@ param pgAdminLogin string = 'ppls_admin'
 @secure()
 param pgAdminPassword string = ''
 
+@description('Set to true to deploy the Container Apps environment + three service apps (P-7.3). Keep false until the Key Vault secrets exist (P-7.5).')
+param deployContainerApps bool = false
+
+@description('Container registry host for the service images (e.g. <acr>.azurecr.io). Empty = unqualified image names.')
+param acrServer string = ''
+
+@description('Image tag for the three service images.')
+param imageTag string = 'latest'
+
+@description('Max replicas per Container App (min is always 0 — scale-to-zero).')
+param caMaxReplicas int = 2
+
+@description('Event Grid topic endpoint URL (set once P-7.4 creates the topic).')
+param eventGridTopicEndpoint string = ''
+
+@description('Comma-separated list of allowed CORS origins for the services.')
+param corsOrigins string = '*'
+
 module networkModule './modules/network.bicep' = {
   name: '${deploymentName}-network'
   params: {
@@ -59,6 +77,19 @@ module postgresModule './modules/postgres.bicep' = if (deployPostgres) {
   }
 }
 
+module containerAppsModule './modules/containerapps.bicep' = if (deployContainerApps) {
+  name: '${deploymentName}-containerapps'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    acrServer: acrServer
+    imageTag: imageTag
+    maxReplicas: caMaxReplicas
+    eventGridTopicEndpoint: eventGridTopicEndpoint
+    corsOrigins: corsOrigins
+  }
+}
+
 output vnetId string = networkModule.outputs.vnetId
 output vnetName string = networkModule.outputs.vnetName
 output appSubnetId string = networkModule.outputs.appSubnetId
@@ -70,3 +101,9 @@ output nsgId string = networkModule.outputs.nsgId
 output postgresServerFqdn string = deployPostgres ? postgresModule.outputs.serverFqdn : ''
 output postgresDatabaseName string = deployPostgres ? postgresModule.outputs.databaseName : ''
 output postgresServiceRoles array = deployPostgres ? postgresModule.outputs.serviceRoles : []
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployContainerApps, and the ternary is lazily evaluated at deploy time.
+output containerAppsEnvironmentId string = deployContainerApps ? containerAppsModule.outputs.environmentId : ''
+output containerAppsEnvironmentName string = deployContainerApps ? containerAppsModule.outputs.environmentName : ''
+output containerAppNames array = deployContainerApps ? containerAppsModule.outputs.appNames : []

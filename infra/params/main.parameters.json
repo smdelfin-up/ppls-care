@@ -24,6 +24,24 @@
     },
     "pgAdminPassword": {
       "value": ""
+    },
+    "deployContainerApps": {
+      "value": false
+    },
+    "acrServer": {
+      "value": ""
+    },
+    "imageTag": {
+      "value": "latest"
+    },
+    "caMaxReplicas": {
+      "value": 2
+    },
+    "eventGridTopicEndpoint": {
+      "value": ""
+    },
+    "corsOrigins": {
+      "value": "*"
     }
   }
 }
