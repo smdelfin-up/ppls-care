@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **50 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
+> **51 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -25,7 +25,7 @@ frontend on Azure Static Web Apps.
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
-| 7 | Azure Bicep infra | 🟡 1/6 |
+| 7 | Azure Bicep infra | 🟡 2/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
 
@@ -150,12 +150,14 @@ ppls-care/
 ## Infrastructure (Bicep)
 
 `infra/main.bicep` is the root module; `infra/modules/network.bicep` (P-7.1) creates the
-VNet, the app + data subnets, and the NSG rules; `infra/params/main.parameters.json` holds
-the deployment values (default region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16`
-with app `10.1.1.0/24` + data `10.1.2.0/24`). Remaining Phase 7 modules (PostgreSQL,
-Container Apps, Event Grid, Blob Storage/Key Vault, API Management/Static Web Apps) land in
-`infra/modules/` as their prompts complete; `infra/staticwebapp.bicep` is a documented
-placeholder until P-7.6.
+VNet, the app + data subnets, and the NSG rules; `infra/modules/postgres.bicep` (P-7.2)
+creates the PostgreSQL Flexible Server 16 (`<prefix>-pg`) and the `ppls-care` database,
+gated by the `deployPostgres` parameter (default `false` until the Key Vault secrets
+exist — P-7.5). `infra/params/main.parameters.json` holds the deployment values (default
+region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16` with app `10.1.1.0/24` + data
+`10.1.2.0/24`). Remaining Phase 7 modules (Container Apps, Event Grid,
+Blob Storage/Key Vault, API Management/Static Web Apps) land in `infra/modules/` as their
+prompts complete; `infra/staticwebapp.bicep` is a documented placeholder until P-7.6.
 
 ```sh
 az bicep build --file infra/main.bicep

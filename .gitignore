@@ -30,6 +30,7 @@ bicep-outputs/
 .azurite/
 # Bicep build artifacts (az bicep build emits <name>.json next to the source)
 infra/*.json
+infra/modules/*.json
 infra/deploy/pg_probe.py
 infra/deploy/pg_probe2.py
 

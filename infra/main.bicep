@@ -28,6 +28,16 @@ param appSubnetPrefix string = '10.1.1.0/24'
 @description('Address prefix for the data subnet.')
 param dataSubnetPrefix string = '10.1.2.0/24'
 
+@description('Set to true to deploy the PostgreSQL Flexible Server + database (P-7.2). Keep false until the Key Vault secrets exist (P-7.5).')
+param deployPostgres bool = false
+
+@description('PostgreSQL administrator login (required when deployPostgres is true).')
+param pgAdminLogin string = 'ppls_admin'
+
+@description('PostgreSQL administrator password (Key Vault secret at deploy time).')
+@secure()
+param pgAdminPassword string = ''
+
 module networkModule './modules/network.bicep' = {
   name: '${deploymentName}-network'
   params: {
@@ -39,8 +49,24 @@ module networkModule './modules/network.bicep' = {
   }
 }
 
+module postgresModule './modules/postgres.bicep' = if (deployPostgres) {
+  name: '${deploymentName}-postgres'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    adminLogin: pgAdminLogin
+    adminPassword: pgAdminPassword
+  }
+}
+
 output vnetId string = networkModule.outputs.vnetId
 output vnetName string = networkModule.outputs.vnetName
 output appSubnetId string = networkModule.outputs.appSubnetId
 output dataSubnetId string = networkModule.outputs.dataSubnetId
 output nsgId string = networkModule.outputs.nsgId
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployPostgres, and the ternary is lazily evaluated at deploy time.
+output postgresServerFqdn string = deployPostgres ? postgresModule.outputs.serverFqdn : ''
+output postgresDatabaseName string = deployPostgres ? postgresModule.outputs.databaseName : ''
+output postgresServiceRoles array = deployPostgres ? postgresModule.outputs.serviceRoles : []
