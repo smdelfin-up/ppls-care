@@ -28,6 +28,15 @@
     "deployContainerApps": {
       "value": false
     },
+    "deployEventGrid": {
+      "value": false
+    },
+    "billingEndpoint": {
+      "value": ""
+    },
+    "engagementEndpoint": {
+      "value": ""
+    },
     "acrServer": {
       "value": ""
     },

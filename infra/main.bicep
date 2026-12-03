@@ -12,6 +12,11 @@
 //   P-7.4  ./modules/eventgrid.bicep
 //   P-7.5  ./modules/storagekeyvault.bicep
 //   P-7.6  ./modules/apimgmt.bicep + Static Web Apps (replaces the placeholder at infra/staticwebapp.bicep)
+//
+// Deploy order for a full stack: network (always) -> eventgrid (P-7.4) ->
+// postgres (P-7.2) -> containerapps (P-7.3, needs the topic endpoint + KV
+// secrets from P-7.5). Bicep modules in one deployment are independent, so
+// the toggles below keep each module deployable on its own.
 
 @description('Deployment name prefix for all resources.')
 param deploymentName string = 'ppls-care'
@@ -40,6 +45,15 @@ param pgAdminPassword string = ''
 
 @description('Set to true to deploy the Container Apps environment + three service apps (P-7.3). Keep false until the Key Vault secrets exist (P-7.5).')
 param deployContainerApps bool = false
+
+@description('Set to true to deploy the Event Grid topic + two webhook subscriptions (P-7.4).')
+param deployEventGrid bool = false
+
+@description('Billing-svc webhook endpoint for the billing subscription. Empty = P-7.3 internal FQDN.')
+param billingEndpoint string = ''
+
+@description('Engagement-svc webhook endpoint for the engagement subscription. Empty = P-7.3 internal FQDN.')
+param engagementEndpoint string = ''
 
 @description('Container registry host for the service images (e.g. <acr>.azurecr.io). Empty = unqualified image names.')
 param acrServer string = ''
@@ -77,6 +91,17 @@ module postgresModule './modules/postgres.bicep' = if (deployPostgres) {
   }
 }
 
+module eventGridModule './modules/eventgrid.bicep' = if (deployEventGrid) {
+  name: '${deploymentName}-eventgrid'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    environmentName: '${deploymentName}-cae'
+    billingEndpoint: billingEndpoint
+    engagementEndpoint: engagementEndpoint
+  }
+}
+
 module containerAppsModule './modules/containerapps.bicep' = if (deployContainerApps) {
   name: '${deploymentName}-containerapps'
   params: {
@@ -95,6 +120,13 @@ output vnetName string = networkModule.outputs.vnetName
 output appSubnetId string = networkModule.outputs.appSubnetId
 output dataSubnetId string = networkModule.outputs.dataSubnetId
 output nsgId string = networkModule.outputs.nsgId
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployEventGrid, and the ternary is lazily evaluated at deploy time.
+output eventGridTopicName string = deployEventGrid ? eventGridModule.outputs.topicName : ''
+output eventGridTopicId string = deployEventGrid ? eventGridModule.outputs.topicId : ''
+output billingSubscriptionEndpoint string = deployEventGrid ? eventGridModule.outputs.billingSubscriptionEndpoint : ''
+output engagementSubscriptionEndpoint string = deployEventGrid ? eventGridModule.outputs.engagementSubscriptionEndpoint : ''
 
 // BCP318 warnings on these ternaries are expected: the module is conditional
 // on deployPostgres, and the ternary is lazily evaluated at deploy time.

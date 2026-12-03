@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **52 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
+> **53 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -25,7 +25,7 @@ frontend on Azure Static Web Apps.
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
-| 7 | Azure Bicep infra | 🟡 3/6 |
+| 7 | Azure Bicep infra | 🟡 4/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
 
@@ -157,11 +157,17 @@ exist — P-7.5); `infra/modules/containerapps.bicep` (P-7.3) creates the Contai
 environment (`<prefix>-cae`) plus the three service apps (admissions, billing, engagement)
 with scale-to-zero (min 0 replicas), internal-only endpoints, and env vars resolved from
 Key Vault references — gated by `deployContainerApps` (default `false`, same P-7.5
-dependency). `infra/params/main.parameters.json` holds the deployment values (default
+dependency); `infra/modules/eventgrid.bicep` (P-7.4) creates the Event Grid topic
+(`<prefix>-events`) plus two WebHook subscriptions — `admissions.student.enrolled` →
+billing-svc `POST /v1/billing/events`, and `billing.payment.verified`/`billing.invoice.due`
+→ engagement-svc `POST /v1/engagement/events` — targeting the P-7.3 internal FQDNs
+(overridable via `billingEndpoint`/`engagementEndpoint` params), with the topic key
+stored in Key Vault as `<prefix>-eventgrid-topic-key` (P-7.5) — gated by `deployEventGrid`
+(default `false`). `infra/params/main.parameters.json` holds the deployment values (default
 region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16` with app `10.1.1.0/24` + data
-`10.1.2.0/24`). Remaining Phase 7 modules (Event Grid,
-Blob Storage/Key Vault, API Management/Static Web Apps) land in `infra/modules/` as their
-prompts complete; `infra/staticwebapp.bicep` is a documented placeholder until P-7.6.
+`10.1.2.0/24`). Remaining Phase 7 modules (Blob Storage/Key Vault,
+API Management/Static Web Apps) land in `infra/modules/` as their prompts complete;
+`infra/staticwebapp.bicep` is a documented placeholder until P-7.6.
 
 ```sh
 az bicep build --file infra/main.bicep
