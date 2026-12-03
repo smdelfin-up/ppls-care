@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **57 of 73** prompts done — **Phases 0–7 complete**, Phase 8 in progress (2/3), Phase 9 pending. Per-prompt tracking lives in
+> **59 of 73** prompts done — **Phases 0–8 complete**, Phase 9 in progress (1/15). Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -26,10 +26,12 @@ frontend on Azure Static Web Apps.
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
 | 7 | Azure Bicep infra | ✅ 6/6 |
-| 8 | CI/CD (GitHub Actions) | 🟡 2/3 |
-| 9 | Testing & QA | ⏳ 0/15 |
+| 8 | CI/CD (GitHub Actions) | ✅ 3/3 |
+| 9 | Testing & QA | 🟡 1/15 |
 
-**CI/CD (Phase 8)** — `.github/workflows/ci.yml` (P-8.1) runs `ruff` lint + `pytest` (shared `ppls_core` + all three service `requirements.txt`) + the frontend `npm run build` on PR and push to `main` (pinned `ruff==0.17.6`, `pytest==8.4.1`). `.github/workflows/contract.yml` (P-8.2) is a Schemathesis contract-test job: it starts a `postgres:16` service, seeds `infra/db/{001,002,003,005}*.sql`, starts the three services (ephemeral uvicorn with dummy Event Grid/Blob env + the real DB), waits for `/healthz`, and runs `python -m pytest tests/contract -v`. The tests (`tests/contract/test_contract.py`) validate every spec statically (`schemathesis.openapi.from_path`) and run Schemathesis `--phases=coverage` live against each service; `response_schema_conformance` is off (the admissions envelope wraps payloads the specs don't yet model) and two spec/implementation deviations (`transitionLeadStatus`, `listAnnouncements`) are excluded via `--exclude-operation-id` (tracked in `KNOWN_DEVIATION_OPS`).
+**CI/CD (Phase 8)** — `.github/workflows/ci.yml` (P-8.1) runs `ruff` lint + `pytest` (shared `ppls_core` + all three service `requirements.txt`) + the frontend `npm run build` on PR and push to `main` (pinned `ruff==0.17.6`, `pytest==8.4.1`). `.github/workflows/contract.yml` (P-8.2) is a Schemathesis contract-test job: it starts a `postgres:16` service, seeds `infra/db/{001,002,003,005}*.sql`, starts the three services (ephemeral uvicorn with dummy Event Grid/Blob env + the real DB), waits for `/healthz`, and runs `python -m pytest tests/contract -v`. The tests (`tests/contract/test_contract.py`) validate every spec statically (`schemathesis.openapi.from_path`) and run Schemathesis `--phases=coverage` live against each service; `response_schema_conformance` is off (the admissions envelope wraps payloads the specs don't yet model) and two spec/implementation deviations (`transitionLeadStatus`, `listAnnouncements`) are excluded via `--exclude-operation-id` (tracked in `KNOWN_DEVIATION_OPS`). `.github/workflows/cd.yml` (P-8.3) is the CD pipeline, triggered on push to `main` (plus `workflow_dispatch`): it logs in via an OIDC federated credential (no long-lived Azure secrets in GitHub), builds and pushes the three service images to ACR tagged with the git SHA (`<acrServer>/ppls-{admissions,billing,engagement}:${{ github.sha }}`, build context = repo root), runs `az bicep build` on `infra/main.bicep` as a compile gate, then `az deployment group create` with `infra/params/cd.parameters.json` (all `deploy*` toggles `true`, so the Static Web App frontend deploys in the same ARM deployment) — `acrServer`/`imageTag` are overridden per run and `pgAdminPassword` is injected from a GitHub Actions secret at runtime.
+
+**Testing & QA (Phase 9)** — `.github/workflows/qa.yml` (P-9.1) spins up a `postgres:16` service, seeds the schema DDL (`infra/db/{001,002,003,005}*.sql`), starts the three services (ephemeral uvicorn at `:8000/:8001/:8002`), waits for `/healthz`, and runs `python -m pytest tests/qa -v` with `PPLS_QA_REQUIRE_LIVE=1`. `tests/qa/` holds one focused acceptance test per manuscript QA item (QA-01 … QA-10), named `test_qaNN_<area>.py`; each is a live-service test that skips when its service is unreachable (fails under the CI flag), mirroring `tests/contract`. QA-01 (`test_qa01_inquiry.py`) covers the public inquiry intake: valid → 201 + tracking UUID, invalid → 422, and the 10 req/min rate limit → 429.
 
 **admissions-svc** is fully built and verified: public inquiry intake, the staff-gated lead pipeline
 (create / list / get / status-change), docs upload + SAS URLs, and the **enrollment endpoint**
@@ -197,8 +199,8 @@ minutes) that POSTs to the billing-svc internal endpoint
 JWT from the P-7.5 External ID app — gated by `deployInvoiceDueTimer`
 (default `false`). `infra/params/main.parameters.json` holds the deployment values (default
 region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16` with app `10.1.1.0/24` + data
-`10.1.2.0/24`). Remaining Phase 7 modules (CI/CD pipelines) land in
-`infra/modules/` as their prompts complete;
+`10.1.2.0/24`). The CD pipeline (P-8.3) lives in `.github/workflows/cd.yml` and deploys via
+`infra/params/cd.parameters.json` (all `deploy*` toggles `true`).
 `infra/staticwebapp.bicep` is a documented pointer to
 `infra/modules/staticwebapp.bicep` (P-7.6).
 
