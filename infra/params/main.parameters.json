@@ -37,6 +37,15 @@
     "engagementEndpoint": {
       "value": ""
     },
+    "deployStorageKeyVault": {
+      "value": false
+    },
+    "entraTenantId": {
+      "value": ""
+    },
+    "entraAppClientId": {
+      "value": ""
+    },
     "acrServer": {
       "value": ""
     },

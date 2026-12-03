@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **53 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
+> **54 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -25,7 +25,7 @@ frontend on Azure Static Web Apps.
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
-| 7 | Azure Bicep infra | 🟡 4/6 |
+| 7 | Azure Bicep infra | 🟡 5/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
 
@@ -163,10 +163,19 @@ billing-svc `POST /v1/billing/events`, and `billing.payment.verified`/`billing.i
 → engagement-svc `POST /v1/engagement/events` — targeting the P-7.3 internal FQDNs
 (overridable via `billingEndpoint`/`engagementEndpoint` params), with the topic key
 stored in Key Vault as `<prefix>-eventgrid-topic-key` (P-7.5) — gated by `deployEventGrid`
-(default `false`). `infra/params/main.parameters.json` holds the deployment values (default
+(default `false`); `infra/modules/storage.bicep` (P-7.5) creates the storage account
+(`<prefix>`, `StorageV2`/`Standard_LRS`, SAS enabled, public access off) with the `docs`
++ `receipts` containers, `infra/modules/keyvault.bicep` (P-7.5) creates the Key Vault
+(`<prefix>`, standard SKU, soft-delete 90d) holding the five secrets the P-7.3 apps
+reference (`<prefix>-{admissions,billing,engagement}-dsn`, `<prefix>-eventgrid-topic-key`,
+`<prefix>-blob-connection-string`) and emits the `az keyvault secret set` one-liner for the
+CD pipeline, and `infra/modules/entra.bicep` (P-7.5) defines the 5 role claims (from
+`shared/ppls_core/rbac.py`), emits the `az ad app create` one-liner for the External ID app,
+and assigns it Contributor once `entraAppClientId` is known — all gated by
+`deployStorageKeyVault` (default `false`). `infra/params/main.parameters.json` holds the deployment values (default
 region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16` with app `10.1.1.0/24` + data
-`10.1.2.0/24`). Remaining Phase 7 modules (Blob Storage/Key Vault,
-API Management/Static Web Apps) land in `infra/modules/` as their prompts complete;
+`10.1.2.0/24`). Remaining Phase 7 modules (API Management/Static Web Apps/Functions)
+land in `infra/modules/` as their prompts complete;
 `infra/staticwebapp.bicep` is a documented placeholder until P-7.6.
 
 ```sh

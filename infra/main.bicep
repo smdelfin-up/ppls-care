@@ -10,7 +10,7 @@
 //   P-7.2  ./modules/postgres.bicep
 //   P-7.3  ./modules/containerapps.bicep
 //   P-7.4  ./modules/eventgrid.bicep
-//   P-7.5  ./modules/storagekeyvault.bicep
+//   P-7.5  ./modules/storage.bicep + ./modules/keyvault.bicep + ./modules/entra.bicep
 //   P-7.6  ./modules/apimgmt.bicep + Static Web Apps (replaces the placeholder at infra/staticwebapp.bicep)
 //
 // Deploy order for a full stack: network (always) -> eventgrid (P-7.4) ->
@@ -54,6 +54,15 @@ param billingEndpoint string = ''
 
 @description('Engagement-svc webhook endpoint for the engagement subscription. Empty = P-7.3 internal FQDN.')
 param engagementEndpoint string = ''
+
+@description('Set to true to deploy Blob Storage + Key Vault + the Entra External ID app (P-7.5).')
+param deployStorageKeyVault bool = false
+
+@description('Entra tenant id (the directory the P-7.5 External ID app registration lives in).')
+param entraTenantId string = ''
+
+@description('Client (application) id of the Entra External ID app. Empty = skip the Entra RBAC assignment (app not created yet).')
+param entraAppClientId string = ''
 
 @description('Container registry host for the service images (e.g. <acr>.azurecr.io). Empty = unqualified image names.')
 param acrServer string = ''
@@ -115,6 +124,31 @@ module containerAppsModule './modules/containerapps.bicep' = if (deployContainer
   }
 }
 
+module storageModule './modules/storage.bicep' = if (deployStorageKeyVault) {
+  name: '${deploymentName}-storage'
+  params: {
+    deploymentName: deploymentName
+    location: location
+  }
+}
+
+module keyVaultModule './modules/keyvault.bicep' = if (deployStorageKeyVault) {
+  name: '${deploymentName}-keyvault'
+  params: {
+    deploymentName: deploymentName
+    location: location
+  }
+}
+
+module entraModule './modules/entra.bicep' = if (deployStorageKeyVault) {
+  name: '${deploymentName}-entra'
+  params: {
+    deploymentName: deploymentName
+    entraTenantId: entraTenantId
+    entraAppClientId: entraAppClientId
+  }
+}
+
 output vnetId string = networkModule.outputs.vnetId
 output vnetName string = networkModule.outputs.vnetName
 output appSubnetId string = networkModule.outputs.appSubnetId
@@ -139,3 +173,14 @@ output postgresServiceRoles array = deployPostgres ? postgresModule.outputs.serv
 output containerAppsEnvironmentId string = deployContainerApps ? containerAppsModule.outputs.environmentId : ''
 output containerAppsEnvironmentName string = deployContainerApps ? containerAppsModule.outputs.environmentName : ''
 output containerAppNames array = deployContainerApps ? containerAppsModule.outputs.appNames : []
+
+// BCP318 warnings on these ternaries are expected: the modules are conditional
+// on deployStorageKeyVault, and the ternary is lazily evaluated at deploy time.
+output storageAccountName string = deployStorageKeyVault ? storageModule.outputs.storageAccountName : ''
+output storageAccountId string = deployStorageKeyVault ? storageModule.outputs.storageAccountId : ''
+output blobEndpoint string = deployStorageKeyVault ? storageModule.outputs.blobEndpoint : ''
+output keyVaultId string = deployStorageKeyVault ? keyVaultModule.outputs.keyVaultId : ''
+output keyVaultName string = deployStorageKeyVault ? keyVaultModule.outputs.keyVaultName : ''
+output keyVaultUri string = deployStorageKeyVault ? keyVaultModule.outputs.keyVaultUri : ''
+output secretNames array = deployStorageKeyVault ? keyVaultModule.outputs.secretNames : []
+output entraRoleClaims array = deployStorageKeyVault ? entraModule.outputs.roleClaims : []
