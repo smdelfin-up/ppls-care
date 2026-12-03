@@ -1,0 +1,89 @@
+name: Contract
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Schemathesis contract tests (P-8.2). Spins up a Postgres 16 service, seeds
+# the schema DDL, starts the three services (ephemeral uvicorn), and runs
+# Schemathesis against each service's per-service spec plus a static validation
+# of the unified gateway spec. See tests/contract/ for the test logic.
+jobs:
+  contract:
+    name: Schemathesis contract tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ppls_care
+          POSTGRES_USER: ppls
+          POSTGRES_PASSWORD: ppls
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Real DB (the Postgres service above); dummy Event Grid / Blob values so
+      # the services start without live Azure (they only touch those on publish).
+      DATABASE_URL: postgresql+asyncpg://ppls:ppls@localhost:5432/ppls_care
+      EVENTGRID_TOPIC_ENDPOINT: https://events.invalid
+      EVENTGRID_TOPIC_KEY: fake-eventgrid-key
+      BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=https;AccountName=ppls-ci;AccountKey=aW52YWxpZC1rZXk="
+      JWT_AUDIENCE: ppls-care
+      CORS_ORIGINS: http://localhost:5173
+      # Fail (rather than skip) the live contract tests if a service is down.
+      PPLS_CONTRACT_REQUIRE_LIVE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tooling + service dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "schemathesis==4.34.4" "pytest==8.4.1" \
+            -r services/admissions-svc/requirements.txt \
+            -r services/billing-svc/requirements.txt \
+            -r services/engagement-svc/requirements.txt
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -y && sudo apt-get install -y postgresql-client
+
+      - name: Seed schema DDL
+        env:
+          PGPASSWORD: ppls
+        run: |
+          for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
+                   infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql; do
+            psql -h localhost -U ppls -d ppls_care -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Start services + run contract tests
+        run: |
+          export PYTHONPATH="$(pwd)/shared"
+          (cd services/admissions-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/admissions.log 2>&1 &)
+          (cd services/billing-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8001 > /tmp/billing.log 2>&1 &)
+          (cd services/engagement-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8002 > /tmp/engagement.log 2>&1 &)
+          for port in 8000 8001 8002; do
+            up=0
+            for i in $(seq 1 30); do
+              if curl -fs "http://127.0.0.1:${port}/healthz" > /dev/null 2>&1; then up=1; break; fi
+              sleep 1
+            done
+            if [ "$up" -ne 1 ]; then echo "service on :${port} failed to start:"; cat /tmp/*.log; exit 1; fi
+            echo "service on :${port} is up"
+          done
+          python -m pytest tests/contract -v

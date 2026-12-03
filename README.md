@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **55 of 73** prompts done — **Phases 0–7 complete**, Phases 8–9 pending. Per-prompt tracking lives in
+> **57 of 73** prompts done — **Phases 0–7 complete**, Phase 8 in progress (2/3), Phase 9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -26,8 +26,10 @@ frontend on Azure Static Web Apps.
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
 | 7 | Azure Bicep infra | ✅ 6/6 |
-| 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
+| 8 | CI/CD (GitHub Actions) | 🟡 2/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
+
+**CI/CD (Phase 8)** — `.github/workflows/ci.yml` (P-8.1) runs `ruff` lint + `pytest` (shared `ppls_core` + all three service `requirements.txt`) + the frontend `npm run build` on PR and push to `main` (pinned `ruff==0.17.6`, `pytest==8.4.1`). `.github/workflows/contract.yml` (P-8.2) is a Schemathesis contract-test job: it starts a `postgres:16` service, seeds `infra/db/{001,002,003,005}*.sql`, starts the three services (ephemeral uvicorn with dummy Event Grid/Blob env + the real DB), waits for `/healthz`, and runs `python -m pytest tests/contract -v`. The tests (`tests/contract/test_contract.py`) validate every spec statically (`schemathesis.openapi.from_path`) and run Schemathesis `--phases=coverage` live against each service; `response_schema_conformance` is off (the admissions envelope wraps payloads the specs don't yet model) and two spec/implementation deviations (`transitionLeadStatus`, `listAnnouncements`) are excluded via `--exclude-operation-id` (tracked in `KNOWN_DEVIATION_OPS`).
 
 **admissions-svc** is fully built and verified: public inquiry intake, the staff-gated lead pipeline
 (create / list / get / status-change), docs upload + SAS URLs, and the **enrollment endpoint**
