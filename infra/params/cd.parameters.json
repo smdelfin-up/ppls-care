@@ -1,0 +1,98 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "parameters": {
+    "deploymentName": {
+      "value": "ppls-care"
+    },
+    "location": {
+      "value": "eastasia"
+    },
+    "vnetAddressPrefix": {
+      "value": "10.1.0.0/16"
+    },
+    "appSubnetPrefix": {
+      "value": "10.1.1.0/24"
+    },
+    "dataSubnetPrefix": {
+      "value": "10.1.2.0/24"
+    },
+    "deployPostgres": {
+      "value": true
+    },
+    "pgAdminLogin": {
+      "value": "ppls_admin"
+    },
+    "pgAdminPassword": {
+      "value": ""
+    },
+    "deployContainerApps": {
+      "value": true
+    },
+    "deployEventGrid": {
+      "value": true
+    },
+    "billingEndpoint": {
+      "value": ""
+    },
+    "engagementEndpoint": {
+      "value": ""
+    },
+    "deployStorageKeyVault": {
+      "value": true
+    },
+    "entraTenantId": {
+      "value": ""
+    },
+    "entraAppClientId": {
+      "value": ""
+    },
+    "acrServer": {
+      "value": ""
+    },
+    "imageTag": {
+      "value": "latest"
+    },
+    "caMaxReplicas": {
+      "value": 2
+    },
+    "eventGridTopicEndpoint": {
+      "value": ""
+    },
+    "corsOrigins": {
+      "value": "*"
+    },
+    "deployApiManagement": {
+      "value": true
+    },
+    "enableJwtValidation": {
+      "value": false
+    },
+    "entraIssuer": {
+      "value": ""
+    },
+    "entraAudience": {
+      "value": "ppls-care"
+    },
+    "admissionsEndpoint": {
+      "value": ""
+    },
+    "deployStaticWebApp": {
+      "value": true
+    },
+    "repoFullName": {
+      "value": "ppls-care/ppls-care"
+    },
+    "branch": {
+      "value": "main"
+    },
+    "deployInvoiceDueTimer": {
+      "value": true
+    },
+    "invoiceDueSchedule": {
+      "value": "0 */30 * * * *"
+    },
+    "invoiceDueUpcomingDays": {
+      "value": 30
+    }
+  }
+}

@@ -1,0 +1,96 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# P-8.3 — CD: build + push images, deploy Bicep.
+#
+# Runs on push to main (and manual dispatch). Uses GitHub OIDC federation to
+# authenticate to Azure (no long-lived service principal / client secret):
+#   1. azd login with the federated token from actions/checkout's OIDC.
+#   2. Build the three service images (build context = repo root, because the
+#      shared package lives outside each service directory) and push them to
+#      the Azure Container Registry, tagged with the git SHA.
+#   3. `az bicep build` on infra/main.bicep (compile check) and
+#      `az deployment group create` for the full stack — which also deploys
+#      the Static Web App (the frontend) via the deployStaticWebApp toggle.
+#
+# Prerequisites (provisioned once, outside this pipeline):
+#   - An ACR named by the ACR_NAME repo variable, in the resource group named
+#     by the RESOURCE_GROUP repo variable.
+#   - The GitHub Actions OIDC federated identity (the app registration's
+#     `oidc` user-assigned identity) granted Contributor on the resource group
+#     (to create the VNet / subnets / etc.) and AcrPush on the ACR.
+#   - A GitHub Actions secret PG_ADMIN_PASSWORD for the PostgreSQL admin.
+jobs:
+  deploy:
+    name: Build images + deploy infra
+    runs-on: ubuntu-latest
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate prerequisites
+        run: |
+          if [ -z "$ACR_NAME" ]; then
+            echo "::error::ACR_NAME repo variable is not set."
+            exit 1
+          fi
+          if [ -z "$RESOURCE_GROUP" ]; then
+            echo "::error::RESOURCE_GROUP repo variable is not set."
+            exit 1
+          fi
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Grant OIDC identity AcrPush on the ACR
+        run: |
+          az role assignment create \
+            --assignee "${{ vars.AZURE_CLIENT_ID }}" \
+            --role "AcrPush" \
+            --scope "subscriptions/${{ env.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.ContainerRegistry/registries/${ACR_NAME}" \
+            --expand-principals
+
+      - name: Log in to ACR
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Build + push service images
+        run: |
+          TAG="${GITHUB_SHA}"
+          ACR="${ACR_NAME}.azurecr.io"
+          for svc in admissions billing engagement; do
+            docker build \
+              -f "services/${svc}-svc/Dockerfile" \
+              -t "${ACR}/ppls-${svc}:${TAG}" \
+              -t "${ACR}/ppls-${svc}:latest" \
+              .
+            docker push "${ACR}/ppls-${svc}:${TAG}"
+            docker push "${ACR}/ppls-${svc}:latest"
+          done
+
+      - name: Bicep build (compile check)
+        run: az bicep build --file infra/main.bicep
+
+      - name: Deploy infra (main.bicep) + Static Web App
+        run: |
+          az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters-file infra/params/cd.parameters.json \
+            --parameters "acrServer=${ACR_NAME}.azurecr.io" \
+            --parameters "imageTag=${GITHUB_SHA}" \
+            --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}"
