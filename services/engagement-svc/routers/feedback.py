@@ -19,15 +19,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.logging import get_logger
 from ppls_core.rbac import Role, UserPrincipal, require_role
-
 from schemas import FeedbackCreate, FeedbackOut, FeedbackReply
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = get_logger("engagement-svc.feedback")
 

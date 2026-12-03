@@ -9,17 +9,18 @@ optional sink is registered (e.g. a database writer), forwards the record.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from ppls_core.logging import get_logger
 
 AUDIT_LOGGER_NAME = "ppls_core.audit"
 
 # Optional sink: a callable that receives each structured audit record.
-_sink: Optional[Callable[[dict[str, Any]], None]] = None
+_sink: Callable[[dict[str, Any]], None] | None = None
 
 
-def set_audit_sink(sink: Optional[Callable[[dict[str, Any]], None]]) -> None:
+def set_audit_sink(sink: Callable[[dict[str, Any]], None] | None) -> None:
     """Register (or clear) an optional sink for audit records."""
     global _sink
     _sink = sink

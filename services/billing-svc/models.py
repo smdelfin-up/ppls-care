@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
 
+from ppls_core.base import Base, UUIDPrimaryKeyMixin
 from sqlalchemy import (
     Date,
     DateTime,
@@ -25,8 +25,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
-
-from ppls_core.base import Base, UUIDPrimaryKeyMixin
 
 
 class FeeSchedule(UUIDPrimaryKeyMixin, Base):
@@ -72,16 +70,16 @@ class Payment(UUIDPrimaryKeyMixin, Base):
     )
     amount_paid: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     payment_channel: Mapped[str] = mapped_column(Text, nullable=False)
-    reference_no: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    proof_blob_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reference_no: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proof_blob_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     verification_sts: Mapped[str] = mapped_column(
         Text, nullable=False, server_default="Pending"
     )
-    verified_by: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    verified_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     paid_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
-    receipt_blob_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    receipt_blob_path: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Expense(UUIDPrimaryKeyMixin, Base):

@@ -29,14 +29,13 @@ Semantics:
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
-
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = get_logger("billing-svc.jobs.invoice_due")
 
@@ -71,7 +70,7 @@ async def run_invoice_due_scan(
     JSON-serializable summary of the scan.
     """
     if now is None:
-        now = datetime.now(timezone.utc).date()
+        now = datetime.now(UTC).date()
     horizon = now + timedelta(days=upcoming_days)
 
     rows = (await db.execute(text(_SCAN_SQL))).all()

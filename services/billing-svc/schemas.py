@@ -8,7 +8,7 @@ two-decimal ``Decimal`` (``Money``), non-negative.
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import Annotated, Literal
 from uuid import UUID

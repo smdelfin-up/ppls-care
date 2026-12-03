@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -79,5 +78,5 @@ class FeedbackOut(BaseModel):
     category: str
     message: str
     status: FeedbackStatus
-    admin_reply: Optional[str] = None
+    admin_reply: str | None = None
     submitted_at: datetime

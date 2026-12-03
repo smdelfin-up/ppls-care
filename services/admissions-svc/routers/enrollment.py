@@ -17,14 +17,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.rbac import Role, require_role
-
 from schemas import LeadEnroll, StudentOut
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(
     prefix="/v1/admissions/leads",

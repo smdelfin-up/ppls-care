@@ -35,7 +35,7 @@ import os
 import sys
 import threading
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
@@ -52,18 +52,17 @@ os.environ.setdefault("CORS_ORIGINS", "*")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))
 
-import jwt  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-from app import create_app  # noqa: E402
-from ppls_core.db import create_engine  # noqa: E402
-from services.receipt import (  # noqa: E402
+import jwt
+from app import create_app
+from fastapi.testclient import TestClient
+from ppls_core.db import create_engine
+from services.receipt import (
     RECEIPTS_CONTAINER,
     SCHOOL_NAME,
     ReceiptData,
     render_receipt_html,
 )
+from sqlalchemy import text
 
 SCHOOL_YEAR = "2026-2027"
 LEVEL = "Kinder 1"
@@ -131,7 +130,7 @@ def _auth(oid: str, roles: list[str]) -> dict:
             "aud": "ppls-care",
             "roles": roles,
             "oid": oid,
-            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+            "exp": int((datetime.now(UTC) + timedelta(hours=1)).timestamp()),
         },
         "test-signing-key",
         algorithm="HS256",

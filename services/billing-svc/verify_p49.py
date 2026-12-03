@@ -32,7 +32,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -51,12 +51,11 @@ os.environ.setdefault("CORS_ORIGINS", "*")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))
 
-import jwt  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-from app import create_app  # noqa: E402
-from ppls_core.db import create_engine  # noqa: E402
+import jwt
+from app import create_app
+from fastapi.testclient import TestClient
+from ppls_core.db import create_engine
+from sqlalchemy import text
 
 SCHOOL_YEAR = "2026-2027"
 LEVEL = "P49 Seed"
@@ -86,7 +85,7 @@ SEED_LEDGERS: list[tuple[UUID, str, Decimal, date]] = [
 
 def _ts(d: date) -> datetime:
     """UTC noon: the due date (created_at::date) is timezone-safe."""
-    return datetime.combine(d, time(12, 0), tzinfo=timezone.utc)
+    return datetime.combine(d, time(12, 0), tzinfo=UTC)
 
 
 def _auth(oid: str, roles: list[str]) -> dict:
@@ -96,7 +95,7 @@ def _auth(oid: str, roles: list[str]) -> dict:
             "aud": "ppls-care",
             "roles": roles,
             "oid": oid,
-            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+            "exp": int((datetime.now(UTC) + timedelta(hours=1)).timestamp()),
         },
         "test-signing-key",
         algorithm="HS256",

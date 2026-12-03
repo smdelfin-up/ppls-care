@@ -21,14 +21,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
-from ppls_core.rbac import Role, UserPrincipal, require_role
-
+from ppls_core.rbac import Role, require_role
 from schemas import CashFlowOut
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(
     prefix="/v1/billing/cashflow",

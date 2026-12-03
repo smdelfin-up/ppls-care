@@ -1,35 +1,43 @@
 [tool.ppls.workspace]
 # Monorepo workspace members: the shared package plus the three service packages.
-members = [
-    "shared/ppls_core",
-    "services/admissions-svc",
-    "services/billing-svc",
-    "services/engagement-svc",
-]
+# Each member's `name`/`path` is declared in the [tool.ppls.workspace.members."..."]
+# tables below. (Declared as a table rather than a `members = [...]` array so each
+# member can carry metadata; an array here would conflict with those tables.)
 
 [tool.ppls.workspace.python]
 version = "3.12"
 
-[tool.ppls.workspace.members.shared/ppls_core]
+[tool.ppls.workspace.members."shared/ppls_core"]
 name = "ppls_core"
 path = "shared/ppls_core"
 
-[tool.ppls.workspace.members.services/admissions-svc]
+[tool.ppls.workspace.members."services/admissions-svc"]
 name = "admissions-svc"
 path = "services/admissions-svc"
 
-[tool.ppls.workspace.members.services/billing-svc]
+[tool.ppls.workspace.members."services/billing-svc"]
 name = "billing-svc"
 path = "services/billing-svc"
 
-[tool.ppls.workspace.members.services/engagement-svc]
+[tool.ppls.workspace.members."services/engagement-svc"]
 name = "engagement-svc"
 path = "services/engagement-svc"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+# Make the shared package importable in tests without packaging it.
+pythonpath = ["shared"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+# FastAPI/Pydantic idioms that trip naive rules but are not real defects here:
+#   B008   — FastAPI uses Depends()/Query()/Body() as default argument values.
+#   RUF012 — Pydantic models copy mutable class-level defaults safely.
+ignore = [
+    "B008",
+    "RUF012",
+]

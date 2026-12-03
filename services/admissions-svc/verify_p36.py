@@ -20,7 +20,7 @@ import os
 import sys
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "shared"))
@@ -30,7 +30,7 @@ captured_events: list = []
 
 
 class _EGHandler(BaseHTTPRequestHandler):
-    def do_POST(self):  # noqa: N802 (http.server API)
+    def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length)
         captured_events.append(json.loads(body))
@@ -56,11 +56,10 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_AUDIENCE", "ppls-care")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
-import jwt  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import create_app  # noqa: E402
-from routers.inquiries import limiter  # noqa: E402
+import jwt
+from app import create_app
+from fastapi.testclient import TestClient
+from routers.inquiries import limiter
 
 # Staff JWT (audience ppls-care, role principal). get_current_user decodes with
 # verify_signature=False, so only aud/exp/roles are checked — a locally signed
@@ -70,7 +69,7 @@ TOKEN = jwt.encode(
         "aud": "ppls-care",
         "roles": ["principal"],
         "oid": str(uuid.uuid4()),
-        "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+        "exp": int((datetime.now(UTC) + timedelta(hours=1)).timestamp()),
     },
     "test-signing-key",
     algorithm="HS256",

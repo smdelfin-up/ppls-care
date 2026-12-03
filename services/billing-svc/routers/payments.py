@@ -23,14 +23,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.rbac import Role, UserPrincipal, require_role
-
 from schemas import PaymentOut, ProofSubmit, VerificationStatus
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(
     prefix="/v1/billing/payments",
@@ -95,9 +93,10 @@ async def submit_proof(
         raise HTTPException(status_code=404, detail="Ledger not found.")
 
     # Enrolled parents may only submit proof for their own child's ledger; staff may.
-    if not user.has_any((Role.PRINCIPAL, Role.ADMIN_FINANCE)):
-        if not await _is_guardian_of_student(db, student_id, user.user_id):
-            raise HTTPException(status_code=403, detail="forbidden")
+    if not user.has_any((Role.PRINCIPAL, Role.ADMIN_FINANCE)) and not await _is_guardian_of_student(
+        db, student_id, user.user_id
+    ):
+        raise HTTPException(status_code=403, detail="forbidden")
 
     result = await db.execute(
         text(

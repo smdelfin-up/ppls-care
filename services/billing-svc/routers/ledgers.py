@@ -18,15 +18,13 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.rbac import Role, UserPrincipal, require_role
-
 from schemas import LedgerOut
 from services.ledger_service import build_ledger_out, fetch_ledger
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(
     prefix="/v1/billing/ledgers",
@@ -72,8 +70,9 @@ async def get_ledger(
     ledger, fee, payments = fetched
 
     # Enrolled parents may only read their own child's ledger; staff roles may read any.
-    if not user.has_any((Role.PRINCIPAL, Role.ADMIN_FINANCE)):
-        if not await _is_guardian_of(db, student_id, user.user_id):
-            raise HTTPException(status_code=403, detail="forbidden")
+    if not user.has_any((Role.PRINCIPAL, Role.ADMIN_FINANCE)) and not await _is_guardian_of(
+        db, student_id, user.user_id
+    ):
+        raise HTTPException(status_code=403, detail="forbidden")
 
     return build_ledger_out(ledger, fee, payments)

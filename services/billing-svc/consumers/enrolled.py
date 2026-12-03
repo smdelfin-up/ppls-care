@@ -27,12 +27,10 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ppls_core.db import get_db
-
 from services.ledger_service import initialize_ledger
 from services.receipt import generate_receipt
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/v1/billing/events", tags=["consumers"])
 

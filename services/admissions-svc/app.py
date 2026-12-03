@@ -11,12 +11,10 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 
+from config import get_settings
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
 from middleware import EnvelopeMiddleware, IdempotencyMiddleware
-
-from config import get_settings
 from ppls_core.blobs import BlobDocumentStore
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher

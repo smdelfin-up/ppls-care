@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -50,9 +50,9 @@ class BlobDocumentStore:
         content_length: str = "",
     ) -> dict[str, str]:
         """Build Shared Key authorization headers for a blob operation."""
-        date = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        date = datetime.now(UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")
         canonicalized_headers = "x-ms-blob-type:BlockBlob\n" if verb == "PUT" else ""
-        string_to_sign = "\n".join(
+        string_to_sign = "\n".join(  # noqa: FLY002  # join documents Azure Shared Key field order
             [
                 verb,
                 "",  # Content-Encoding
@@ -118,13 +118,12 @@ class BlobDocumentStore:
         """
         blob = path.lstrip("/")
         prefix = f"blob://{self._container}/"
-        if blob.startswith(prefix):
-            blob = blob[len(prefix):]
+        blob = blob.removeprefix(prefix)
         version = "2021-08-06"
         permissions = "r"
         expiry = expires_at.strftime("%Y-%m-%dT%H:%M:%SZ")
         canonicalized_resource = f"/blobstore/{self._account}/{self._container}/{blob}"
-        string_to_sign = "\n".join(
+        string_to_sign = "\n".join(  # noqa: FLY002  # join documents Azure Shared Key field order
             [
                 permissions,             # 1. Permissions
                 "",                     # 2. ReadAccessPolicyID

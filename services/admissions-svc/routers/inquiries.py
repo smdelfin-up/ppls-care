@@ -11,10 +11,9 @@ from __future__ import annotations
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from schemas import InquiryCreate, InquiryCreated, LeadStatus
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from schemas import InquiryCreate, InquiryCreated, LeadStatus
 
 RATE_LIMIT_PER_MINUTE = 10
 WINDOW_SECONDS = 60.0
@@ -65,25 +64,24 @@ router = APIRouter(prefix="/v1/admissions", tags=["inquiries"])
 async def create_inquiry(payload: InquiryCreate, request: Request) -> dict:
     """Insert a new lead from the public inquiry form."""
     factory: async_sessionmaker[AsyncSession] = request.app.state.db_session_factory
-    async with factory() as session:
-        async with session.begin():
-            result = await session.execute(
-                text(
-                    """
+    async with factory() as session, session.begin():
+        result = await session.execute(
+            text(
+                """
                     INSERT INTO admissions.inquiry_leads
                         (parent_name, contact_no, target_level, source, lead_status)
                     VALUES
                         (:parent_name, :contact_no, :target_level, :source, :lead_status)
                     RETURNING lead_id
                     """
-                ),
-                {
-                    "parent_name": payload.name,
-                    "contact_no": payload.contact,
-                    "target_level": payload.level_of_interest,
-                    "source": payload.source,
-                    "lead_status": LeadStatus.NEW_INQUIRY.value,
-                },
-            )
-            lead_id = result.scalar_one()
+            ),
+            {
+                "parent_name": payload.name,
+                "contact_no": payload.contact,
+                "target_level": payload.level_of_interest,
+                "source": payload.source,
+                "lead_status": LeadStatus.NEW_INQUIRY.value,
+            },
+        )
+        lead_id = result.scalar_one()
     return {"lead_id": lead_id}

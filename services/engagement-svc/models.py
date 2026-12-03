@@ -12,13 +12,11 @@ announcement audiences are ``'All Parents'`` plus per-level (e.g. ``'Kinder 1'``
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
+from ppls_core.base import Base, UUIDPrimaryKeyMixin
 from sqlalchemy import CheckConstraint, DateTime, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
-
-from ppls_core.base import Base, UUIDPrimaryKeyMixin
 
 
 class Announcement(UUIDPrimaryKeyMixin, Base):
@@ -51,7 +49,7 @@ class Feedback(UUIDPrimaryKeyMixin, Base):
     category: Mapped[str] = mapped_column(String(50), nullable=False, server_default="Inquiry")
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(25), nullable=False, server_default="Open")
-    admin_reply: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    admin_reply: Mapped[str | None] = mapped_column(Text, nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )

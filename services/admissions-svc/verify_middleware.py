@@ -20,12 +20,11 @@ os.environ.setdefault("BLOB_CONNECTION_STRING", "UseDevelopmentStorage=true")
 os.environ.setdefault("JWT_AUDIENCE", "ppls-care")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-from app import create_app  # noqa: E402
-from ppls_core.db import create_engine  # noqa: E402
-from routers.inquiries import limiter  # noqa: E402
+from app import create_app
+from fastapi.testclient import TestClient
+from ppls_core.db import create_engine
+from routers.inquiries import limiter
+from sqlalchemy import text
 
 VALID = {
     "name": "Maria Santos",

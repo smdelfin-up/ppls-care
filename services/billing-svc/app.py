@@ -15,16 +15,14 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 
+from consumers import enrolled
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
 from ppls_core.blobs import BlobDocumentStore
 from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
-
-from consumers import enrolled
 from routers import cashflow, expenses, invoice_due, ledgers, payments, verify
 from services.receipt import RECEIPTS_CONTAINER
 

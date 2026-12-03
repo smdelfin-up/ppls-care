@@ -9,20 +9,18 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from models import Document, InquiryLead
 from ppls_core.blobs import BlobDocumentStore
 from ppls_core.db import get_db
 from ppls_core.dependencies import get_current_user
 from ppls_core.rbac import Role, require_role
-
-from models import Document, InquiryLead
 from schemas import LeadOut, StatusUpdate
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +103,7 @@ async def update_lead_status(
             "error": {"code": "NOT_FOUND", "message": "Lead not found."},
         }
     lead.lead_status = payload.status
-    lead.updated_at = datetime.now(timezone.utc)
+    lead.updated_at = datetime.now(UTC)
     await db.commit()
     await request.app.state.event_grid.publish(
         "admissions.lead.status.changed",
@@ -186,7 +184,7 @@ async def download_document(
             "error": {"code": "NOT_FOUND", "message": "Document not found."},
         }
     blob_store: BlobDocumentStore = request.app.state.blob_store
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    expires_at = datetime.now(UTC) + timedelta(hours=1)
     url, _ = blob_store.generate_read_sas(doc.file_path, expires_at)
     return {
         "success": True,

@@ -22,10 +22,9 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_AUDIENCE", "ppls-care")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import create_app  # noqa: E402
-from routers.inquiries import limiter  # noqa: E402
+from app import create_app
+from fastapi.testclient import TestClient
+from routers.inquiries import limiter
 
 VALID = {
     "name": "Juan Dela Cruz",

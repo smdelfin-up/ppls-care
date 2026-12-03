@@ -5,10 +5,10 @@ install:
 	@echo "install: (stub) install workspace dependencies"
 
 test:
-	@echo "test: (stub) run test suites"
+	python -m pytest
 
 lint:
-	@echo "lint: (stub) run linters"
+	ruff check .
 
 up-local:
 	@echo "up-local: (stub) start local stack"

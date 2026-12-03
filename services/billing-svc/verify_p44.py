@@ -37,11 +37,10 @@ os.environ.setdefault("CORS_ORIGINS", "*")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))
 
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-from app import create_app  # noqa: E402
-from ppls_core.db import create_engine  # noqa: E402
+from app import create_app
+from fastapi.testclient import TestClient
+from ppls_core.db import create_engine
+from sqlalchemy import text
 
 SCHOOL_YEAR = "2026-2027"
 LEVEL = "Kinder 1"

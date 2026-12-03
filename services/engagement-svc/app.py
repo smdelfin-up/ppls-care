@@ -15,15 +15,13 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 
+from consumers import payments
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
 from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
-
-from consumers import payments
 from routers import announcements, feedback
 
 SERVICE_NAME = "engagement-svc"

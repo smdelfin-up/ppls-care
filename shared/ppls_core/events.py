@@ -7,7 +7,7 @@ Events are posted to the topic endpoint as a single-event batch with the
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -33,7 +33,7 @@ class EventGridPublisher:
             "type": topic,
             "subject": subject,
             "datacontenttype": "application/json",
-            "time": datetime.now(timezone.utc).isoformat(),
+            "time": datetime.now(UTC).isoformat(),
             "data": data,
         }
         resp = await self._client.post(

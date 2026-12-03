@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
 
+from ppls_core.base import Base, UUIDPrimaryKeyMixin
 from sqlalchemy import (
     Boolean,
     Date,
@@ -23,8 +23,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ppls_core.base import Base, UUIDPrimaryKeyMixin
-
 
 class Guardian(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "guardians"
@@ -32,13 +30,13 @@ class Guardian(UUIDPrimaryKeyMixin, Base):
 
     guardian_id = UUIDPrimaryKeyMixin.pk()
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
-    email: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    contact_no: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contact_no: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
 
-    children: Mapped[list["Child"]] = relationship(back_populates="guardian")
+    children: Mapped[list[Child]] = relationship(back_populates="guardian")
 
 
 class Child(UUIDPrimaryKeyMixin, Base):
@@ -58,7 +56,7 @@ class Child(UUIDPrimaryKeyMixin, Base):
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
 
-    guardian: Mapped["Guardian"] = relationship(back_populates="children")
+    guardian: Mapped[Guardian] = relationship(back_populates="children")
 
 
 class Enrollment(UUIDPrimaryKeyMixin, Base):
@@ -77,7 +75,7 @@ class Enrollment(UUIDPrimaryKeyMixin, Base):
     academic_year: Mapped[str] = mapped_column(Text, nullable=False)
     semester: Mapped[str] = mapped_column(Text, nullable=False)
     grade_level: Mapped[str] = mapped_column(Text, nullable=False)
-    section: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    section: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
@@ -97,10 +95,10 @@ class InquiryLead(UUIDPrimaryKeyMixin, Base):
     target_level: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)
     lead_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Inquiry")
-    guardian_id: Mapped[Optional[object]] = mapped_column(
+    guardian_id: Mapped[object | None] = mapped_column(
         ForeignKey("admissions.guardians.guardian_id", ondelete="SET NULL"), nullable=True
     )
-    child_id: Mapped[Optional[object]] = mapped_column(
+    child_id: Mapped[object | None] = mapped_column(
         ForeignKey("admissions.children.child_id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -124,7 +122,7 @@ class Document(UUIDPrimaryKeyMixin, Base):
     guardian_id: Mapped[object] = mapped_column(
         ForeignKey("admissions.guardians.guardian_id", ondelete="CASCADE"), nullable=False
     )
-    child_id: Mapped[Optional[object]] = mapped_column(
+    child_id: Mapped[object | None] = mapped_column(
         ForeignKey("admissions.children.child_id", ondelete="SET NULL"), nullable=True
     )
     doc_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -132,8 +130,8 @@ class Document(UUIDPrimaryKeyMixin, Base):
     file_path: Mapped[str] = mapped_column(Text, nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     mime_type: Mapped[str] = mapped_column(Text, nullable=False)
-    academic_year: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    semester: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    academic_year: Mapped[str | None] = mapped_column(Text, nullable=True)
+    semester: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
@@ -250,7 +248,7 @@ class ApplicationStatus(UUIDPrimaryKeyMixin, Base):
         ForeignKey("admissions.applications.application_id", ondelete="CASCADE"), nullable=False
     )
     status: Mapped[str] = mapped_column(Text, nullable=False)
-    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
