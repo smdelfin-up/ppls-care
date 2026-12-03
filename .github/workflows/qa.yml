@@ -33,14 +33,20 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      # Real DB (the Postgres service above); dummy Event Grid / Blob values so
-      # the services start without live Azure (they only touch those on publish).
+      # Real DB (the Postgres service above). The Event Grid topic endpoint is
+      # pointed at the in-process mock started by tests/qa (PPLS_MOCK_EVENTGRID_PORT),
+      # so domain events (e.g. StudentEnrolled on enroll) are captured for
+      # assertion instead of a live Azure topic. Blob values are dummy (the
+      # services only touch the blob store on doc/receipt paths).
       DATABASE_URL: postgresql+asyncpg://ppls:ppls@localhost:5432/ppls_care
-      EVENTGRID_TOPIC_ENDPOINT: https://events.invalid
+      EVENTGRID_TOPIC_ENDPOINT: http://127.0.0.1:9000
       EVENTGRID_TOPIC_KEY: fake-eventgrid-key
       BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=https;AccountName=ppls-ci;AccountKey=aW52YWxpZC1rZXk="
       JWT_AUDIENCE: ppls-care
       CORS_ORIGINS: http://localhost:5173
+      # Port the tests/qa mock Event Grid topic endpoint binds to (must match
+      # EVENTGRID_TOPIC_ENDPOINT above).
+      PPLS_MOCK_EVENTGRID_PORT: "9000"
       # Fail (rather than skip) the QA tests if a required service is down.
       PPLS_QA_REQUIRE_LIVE: "1"
     steps:

@@ -13,6 +13,12 @@ missing service fails the run.
 **CI.** `.github/workflows/qa.yml` seeds the schema DDL into a Postgres 16
 service, starts the required service(s), and runs `pytest tests/qa`.
 
+**Event capture.** Services publish domain events to their Event Grid topic
+endpoint. In CI the workflow points that endpoint at an in-process mock
+(`PPLS_MOCK_EVENTGRID_PORT`, default `9000`) that a QA module starts and
+records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
+
 | File | QA item | Service |
 | --- | --- | --- |
 | `test_qa01_inquiry.py` | QA-01 Inquiry intake (201 / 422 / 429) | admissions |
+| `test_qa02_enroll.py` | QA-02 Enrollment (student Active + StudentEnrolled event) | admissions |
