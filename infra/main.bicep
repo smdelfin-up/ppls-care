@@ -79,6 +79,39 @@ param eventGridTopicEndpoint string = ''
 @description('Comma-separated list of allowed CORS origins for the services.')
 param corsOrigins string = '*'
 
+@description('Set to true to deploy the API Management gateway (P-7.6). Keep false until the P-7.3 Container Apps exist (the gateway routes to their internal FQDNs).')
+param deployApiManagement bool = false
+
+@description('Enable JWT validation in the gateway policy. Keep false until the P-7.5 External ID app exists.')
+param enableJwtValidation bool = false
+
+@description('Entra issuer for the gateway validate-jwt policy (e.g. https://login.microsoftonline.com/<tenant>/v2.0). Empty = policy skipped.')
+param entraIssuer string = ''
+
+@description('Expected JWT audience (aud). Must match the services JWT_AUDIENCE (ppls-care).')
+param entraAudience string = 'ppls-care'
+
+@description('Admissions-svc internal endpoint for the gateway. Empty = P-7.3 internal FQDN.')
+param admissionsEndpoint string = ''
+
+@description('Set to true to deploy the Azure Static Web App hosting frontend/ (P-7.6).')
+param deployStaticWebApp bool = false
+
+@description('GitHub repo full name (owner/repo) for the Static Web App source.')
+param repoFullName string = 'ppls-care/ppls-care'
+
+@description('Branch to deploy the Static Web App from.')
+param branch string = 'main'
+
+@description('Set to true to deploy the Consumption-plan Functions app with the InvoiceDue timer trigger (P-7.6).')
+param deployInvoiceDueTimer bool = false
+
+@description('InvoiceDue timer schedule (NCRONTAB, 6 fields). Default: every 30 minutes.')
+param invoiceDueSchedule string = '0 */30 * * * *'
+
+@description('Upcoming window (days) for the InvoiceDue scan.')
+param invoiceDueUpcomingDays int = 30
+
 module networkModule './modules/network.bicep' = {
   name: '${deploymentName}-network'
   params: {
@@ -149,6 +182,47 @@ module entraModule './modules/entra.bicep' = if (deployStorageKeyVault) {
   }
 }
 
+module apiManagementModule './modules/apimgw.bicep' = if (deployApiManagement) {
+  name: '${deploymentName}-apimgw'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    enableJwtValidation: enableJwtValidation
+    entraIssuer: entraIssuer
+    entraAudience: entraAudience
+    corsOrigins: corsOrigins
+    admissionsEndpoint: admissionsEndpoint
+    billingEndpoint: billingEndpoint
+    engagementEndpoint: engagementEndpoint
+    appSubnetId: networkModule.outputs.appSubnetId
+  }
+}
+
+module staticWebAppModule './modules/staticwebapp.bicep' = if (deployStaticWebApp) {
+  name: '${deploymentName}-staticwebapp'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    repoFullName: repoFullName
+    branch: branch
+    apiBaseUrl: deployApiManagement ? apiManagementModule.outputs.gatewayUrl : ''
+  }
+}
+
+module invoiceDueTimerModule './modules/invoice_due_timer.bicep' = if (deployInvoiceDueTimer) {
+  name: '${deploymentName}-invoice-due-timer'
+  params: {
+    deploymentName: deploymentName
+    location: location
+    billingEndpoint: billingEndpoint
+    schedule: invoiceDueSchedule
+    entraAppClientId: entraAppClientId
+    entraTenantId: entraTenantId
+    upcomingDays: invoiceDueUpcomingDays
+    keyVaultName: deployStorageKeyVault ? keyVaultModule.outputs.keyVaultName : ''
+  }
+}
+
 output vnetId string = networkModule.outputs.vnetId
 output vnetName string = networkModule.outputs.vnetName
 output appSubnetId string = networkModule.outputs.appSubnetId
@@ -184,3 +258,25 @@ output keyVaultName string = deployStorageKeyVault ? keyVaultModule.outputs.keyV
 output keyVaultUri string = deployStorageKeyVault ? keyVaultModule.outputs.keyVaultUri : ''
 output secretNames array = deployStorageKeyVault ? keyVaultModule.outputs.secretNames : []
 output entraRoleClaims array = deployStorageKeyVault ? entraModule.outputs.roleClaims : []
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployApiManagement, and the ternary is lazily evaluated at deploy time.
+output apimServiceName string = deployApiManagement ? apiManagementModule.outputs.apimServiceName : ''
+output apimServiceId string = deployApiManagement ? apiManagementModule.outputs.apimServiceId : ''
+output gatewayUrl string = deployApiManagement ? apiManagementModule.outputs.gatewayUrl : ''
+output apimApiId string = deployApiManagement ? apiManagementModule.outputs.apiId : ''
+output apimBackends array = deployApiManagement ? apiManagementModule.outputs.backends : []
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployStaticWebApp, and the ternary is lazily evaluated at deploy time.
+output staticWebAppName string = deployStaticWebApp ? staticWebAppModule.outputs.staticWebAppName : ''
+output staticWebAppDefaultDomain string = deployStaticWebApp ? staticWebAppModule.outputs.defaultDomain : ''
+
+// BCP318 warnings on these ternaries are expected: the module is conditional
+// on deployInvoiceDueTimer, and the ternary is lazily evaluated at deploy time.
+output invoiceDueFunctionAppName string = deployInvoiceDueTimer ? invoiceDueTimerModule.outputs.functionAppName : ''
+output invoiceDueFunctionAppId string = deployInvoiceDueTimer ? invoiceDueTimerModule.outputs.functionAppId : ''
+output invoiceDueScheduleOutput string = deployInvoiceDueTimer ? invoiceDueTimerModule.outputs.schedule : ''
+// The CD pipeline (P-8.3) writes this as main.py and zip-deploys it to the
+// function app (Bicep cannot inline function source code).
+output invoiceDueFunctionCode string = deployInvoiceDueTimer ? invoiceDueTimerModule.outputs.functionCode : ''

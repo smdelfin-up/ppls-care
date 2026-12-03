@@ -13,7 +13,7 @@ frontend on Azure Static Web Apps.
 
 ## Project status
 
-> **54 of 73** prompts done — **Phases 0–6 complete**, Phase 7 in progress, Phases 8–9 pending. Per-prompt tracking lives in
+> **55 of 73** prompts done — **Phases 0–7 complete**, Phases 8–9 pending. Per-prompt tracking lives in
 > `References/MODULE_PROMPTS_Qwen3.8-27B-UD-IQ3_S.md` (in the parent `PPLS-CARE/` repo).
 
 | Phase | Scope | Status |
@@ -25,7 +25,7 @@ frontend on Azure Static Web Apps.
 | 4 | billing-svc | ✅ 11/11 |
 | 5 | engagement-svc | ✅ 7/7 |
 | 6 | Frontend (React/TS/Tailwind) | ✅ 9/9 |
-| 7 | Azure Bicep infra | 🟡 5/6 |
+| 7 | Azure Bicep infra | ✅ 6/6 |
 | 8 | CI/CD (GitHub Actions) | ⏳ 0/3 |
 | 9 | Testing & QA | ⏳ 0/15 |
 
@@ -172,11 +172,33 @@ reference (`<prefix>-{admissions,billing,engagement}-dsn`, `<prefix>-eventgrid-t
 CD pipeline, and `infra/modules/entra.bicep` (P-7.5) defines the 5 role claims (from
 `shared/ppls_core/rbac.py`), emits the `az ad app create` one-liner for the External ID app,
 and assigns it Contributor once `entraAppClientId` is known — all gated by
-`deployStorageKeyVault` (default `false`). `infra/params/main.parameters.json` holds the deployment values (default
+`deployStorageKeyVault` (default `false`). `infra/modules/apimgw.bicep` (P-7.6)
+creates the Azure API Management gateway (`<prefix>-apim`, Developer tier, 1
+unit) — the single public API entry point — with an in-line policy that
+validates the Entra External ID JWT (issuer + audience, JWK set fetched from
+the Entra token endpoint), maps the `role` claim to the
+`x-ms-client-Principal-Role` header, rate-limits the public inquiry endpoint
+to 10 req/10s per client, and enables CORS for the Static Web Apps origin;
+the three P-7.3 internal Container Apps are declared as backends and routed
+by path prefix (`/v1/admissions/*`, `/v1/billing/*`, `/v1/engagement/*`) —
+gated by `deployApiManagement` (default `false`; JWT validation is disabled
+until the P-7.5 External ID app exists, `enableJwtValidation=false`);
+`infra/modules/staticwebapp.bicep` (P-7.6) creates the Azure Static Web App
+(`<prefix>-web`) hosting the Vite SPA from `frontend/` (build command
+`npm run build`, artifact `frontend/dist/`, SPA fallback from
+`frontend/public/staticwebapp.config.json`) with `VITE_API_BASE_URL` set to
+the APIM gateway URL — gated by `deployStaticWebApp` (default `false`);
+`infra/modules/invoice_due_timer.bicep` (P-7.6) creates a Consumption-plan
+Azure Functions app (`<prefix>-invoice-due`) with a timer trigger (every 30
+minutes) that POSTs to the billing-svc internal endpoint
+`POST /v1/billing/jobs/invoice-due/run` (P-4.9) with a client-credentials
+JWT from the P-7.5 External ID app — gated by `deployInvoiceDueTimer`
+(default `false`). `infra/params/main.parameters.json` holds the deployment values (default
 region `eastasia`, prefix `ppls-care`, VNet `10.1.0.0/16` with app `10.1.1.0/24` + data
-`10.1.2.0/24`). Remaining Phase 7 modules (API Management/Static Web Apps/Functions)
-land in `infra/modules/` as their prompts complete;
-`infra/staticwebapp.bicep` is a documented placeholder until P-7.6.
+`10.1.2.0/24`). Remaining Phase 7 modules (CI/CD pipelines) land in
+`infra/modules/` as their prompts complete;
+`infra/staticwebapp.bicep` is a documented pointer to
+`infra/modules/staticwebapp.bicep` (P-7.6).
 
 ```sh
 az bicep build --file infra/main.bicep

@@ -1,0 +1,209 @@
+// P-7.6 — Azure API Management gateway (the single public API entry point).
+//
+// Creates:
+//   - APIM service `<prefix>-apim` (Developer_1 SKU by default). When
+//     `appSubnetId` is set (the P-7.1 app subnet), the service gets VNet
+//     integration (Delegated) so the gateway can reach the P-7.3 Container
+//     Apps internal FQDNs (`<app>.<prefix>-cae.internal`).
+//   - One API `<prefix>-api` served at the gateway root, with an inline
+//     inbound policy:
+//       * CORS for the frontend origin (P-7.6 Static Web App)
+//       * rate limit: 10 requests/minute per client IP on
+//         /v1/admissions/inquiries (public intake, QA-01)
+//       * conditional validate-jwt (Entra External ID via openid-config)
+//         + `roles` claim -> x-ms-client-Principal-Roles header
+//       * path-based routing to the three P-7.3 backends:
+//         /v1/admissions/*  -> admissions-svc
+//         /v1/billing/*     -> billing-svc
+//         /v1/engagement/*  -> engagement-svc
+//   - Three backends (admissions/billing/engagement) declared for
+//     management/monitoring.
+//
+// JWT validation is OFF by default (`enableJwtValidation=false`): the P-7.5
+// External ID app (issuer/audience) does not exist yet. The backend services
+// always re-decode the JWT and enforce the role matrix
+// (`ppls_core.dependencies.get_current_user` + `require_role`); APIM's
+// validate-jwt is the fail-fast signature check upstream, and the
+// Authorization header is forwarded to the backend as-is
+// (`consume-forwards-headers-before-validation="false"`).
+//
+// Build: az bicep build --file infra/modules/apimgw.bicep
+
+@description('Deployment name prefix (APIM service becomes <prefix>-apim).')
+param deploymentName string = 'ppls-care'
+
+@description('Azure region for the APIM service.')
+param location string = resourceGroup().location
+
+@description('APIM SKU name (Developer tier for this project).')
+param skuName string = 'Developer_1'
+
+@description('Publisher email (required by APIM).')
+param publisherEmail string = 'ppls-care-it@example.edu.ph'
+
+@description('Enable JWT validation in the gateway policy. Keep false until the P-7.5 External ID app exists.')
+param enableJwtValidation bool = false
+
+@description('Entra issuer for validate-jwt (e.g. https://login.microsoftonline.com/<tenant>/v2.0). The openid-config URL is <issuer>/.well-known/openid-configuration.')
+param entraIssuer string = ''
+
+@description('Expected JWT audience (aud). Must match the services JWT_AUDIENCE (ppls-care).')
+param entraAudience string = 'ppls-care'
+
+@description('Comma-separated list of allowed CORS origins for the frontend. * = any origin.')
+param corsOrigins string = '*'
+
+@description('Admissions-svc internal endpoint. Empty = <prefix>-admissions.<prefix>-cae.internal (P-7.3 internal FQDN).')
+param admissionsEndpoint string = ''
+
+@description('Billing-svc internal endpoint. Empty = <prefix>-billing.<prefix>-cae.internal (P-7.3 internal FQDN).')
+param billingEndpoint string = ''
+
+@description('Engagement-svc internal endpoint. Empty = <prefix>-engagement.<prefix>-cae.internal (P-7.3 internal FQDN).')
+param engagementEndpoint string = ''
+
+@description('P-7.1 app subnet resource id for APIM VNet integration (Delegated). Empty = no VNet integration (backends unreachable).')
+param appSubnetId string = ''
+
+var admissionsUrl = admissionsEndpoint == '' ? 'https://${deploymentName}-admissions.${deploymentName}-cae.internal' : admissionsEndpoint
+var billingUrl = billingEndpoint == '' ? 'https://${deploymentName}-billing.${deploymentName}-cae.internal' : billingEndpoint
+var engagementUrl = engagementEndpoint == '' ? 'https://${deploymentName}-engagement.${deploymentName}-cae.internal' : engagementEndpoint
+
+// CORS <allowed-origin> element from the corsOrigins param (* = any origin).
+var allowedOriginsXml = format('<allowed-origin>{0}</allowed-origin>', corsOrigins)
+
+// validate-jwt + roles-claim header, included only when JWT validation is
+// enabled and the issuer is known (the P-7.5 External ID app exists).
+var jwtPolicyXml = enableJwtValidation && entraIssuer != ''
+  ? format(
+    '<validate-jwt header-name="Authorization" clock-skew-in-seconds="300" consume-forwards-headers-before-validation="false" fail-on-open-id-configuration-error="true">\n      <openid-config url="{0}/.well-known/openid-configuration" />\n      {1}</validate-jwt>',
+    entraIssuer,
+    entraAudience != '' ? format('<required-claim name="aud" value="{0}" />', entraAudience) : ''
+  )
+  : ''
+
+var roleHeaderXml = enableJwtValidation && entraIssuer != ''
+  ? '<set-header name="x-ms-client-Principal-Roles" exists-action="override">\n      <value>@(context.Request.Caller == null ? "" : (context.Request.Caller.Claims.FirstOrDefault(c => c.Type == "roles") == null ? "" : context.Request.Caller.Claims.FirstOrDefault(c => c.Type == "roles").Value))</value>\n    </set-header>'
+  : ''
+
+var policyXml = '''
+<policies xmlns="http://schemas.microsoft.com/apim/policies" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <inbound>
+    <base />
+    <cors allow-credentials="false">
+      <allowed-origins>
+${allowedOriginsXml}
+      </allowed-origins>
+      <allow-headers>
+        <allowed-header>content-type</allowed-header>
+        <allowed-header>authorization</allowed-header>
+      </allow-headers>
+      <expose-headers>
+        <expose-header>content-length</expose-header>
+      </expose-headers>
+    </cors>
+    <rate-limit-by-key rate="10" period="60" quota-by-subscription="false" key="@(context.Request.IpAddress())">
+      <conditions>
+        <condition expression="context.Request.Context.Path.StartsWith('/v1/admissions/inquiries')" />
+      </conditions>
+    </rate-limit-by-key>
+${jwtPolicyXml}
+${roleHeaderXml}
+    <rewrite-url reverse="false" template="${admissionsUrl}{RestOfPath}">
+      <conditions>
+        <condition expression="context.Request.Context.Path.StartsWith('/v1/admissions')" />
+      </conditions>
+    </rewrite-url>
+    <rewrite-url reverse="false" template="${billingUrl}{RestOfPath}">
+      <conditions>
+        <condition expression="context.Request.Context.Path.StartsWith('/v1/billing')" />
+      </conditions>
+    </rewrite-url>
+    <rewrite-url reverse="false" template="${engagementUrl}{RestOfPath}">
+      <conditions>
+        <condition expression="context.Request.Context.Path.StartsWith('/v1/engagement')" />
+      </conditions>
+    </rewrite-url>
+  </inbound>
+</policies>
+'''
+
+resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
+  name: '${deploymentName}-apim'
+  location: location
+  tags: {
+    service: 'ppls-care'
+    phase: 'P-7.6'
+  }
+  properties: {
+    publisherName: 'PPLS-CARE'
+    publisherEmail: publisherEmail
+    // Auto-assigned public gateway URL (the platform assigns this host).
+    gatewayUrl: 'https://${deploymentName}-apim.${location}.azure-api.net'
+    subscriptionKeyName: 'subscription-key'
+    enableClientCertificate: false
+    // VNet integration so the gateway can reach the .internal Container
+    // Apps FQDNs (null properties are omitted from the generated template).
+    virtualNetworkType: appSubnetId != '' ? 'Delegated' : null
+    subnetId: appSubnetId != '' ? appSubnetId : null
+  }
+}
+
+resource admissionsBackend 'Microsoft.ApiManagement/service/backends@2024-05-01' = {
+  name: 'admissions'
+  parent: apim
+  properties: {
+    protocol: 'http'
+    url: admissionsUrl
+  }
+}
+
+resource billingBackend 'Microsoft.ApiManagement/service/backends@2024-05-01' = {
+  name: 'billing'
+  parent: apim
+  properties: {
+    protocol: 'http'
+    url: billingUrl
+  }
+}
+
+resource engagementBackend 'Microsoft.ApiManagement/service/backends@2024-05-01' = {
+  name: 'engagement'
+  parent: apim
+  properties: {
+    protocol: 'http'
+    url: engagementUrl
+  }
+}
+
+resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
+  name: '${deploymentName}-api'
+  parent: apim
+  properties: {
+    displayName: 'PPLS-CARE Unified Gateway API'
+    description: 'Single public entry point; path-based routing to the three P-7.3 services (see openapi/gateway.yaml).'
+    // Empty path = served at the gateway root, so /v1/* hits this API.
+    path: ''
+  }
+}
+
+resource apiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = {
+  name: 'policy'
+  parent: api
+  properties: {
+    format: 'xml'
+    value: policyXml
+  }
+}
+
+output apimServiceName string = apim.name
+output apimServiceId string = apim.id
+output gatewayUrl string = 'https://${deploymentName}-apim.${location}.azure-api.net'
+output apiId string = api.id
+output apiName string = api.name
+output backends array = [
+  { name: 'admissions', url: admissionsUrl }
+  { name: 'billing', url: billingUrl }
+  { name: 'engagement', url: engagementUrl }
+]
+

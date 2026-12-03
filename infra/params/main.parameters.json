@@ -60,6 +60,39 @@
     },
     "corsOrigins": {
       "value": "*"
+    },
+    "deployApiManagement": {
+      "value": false
+    },
+    "enableJwtValidation": {
+      "value": false
+    },
+    "entraIssuer": {
+      "value": ""
+    },
+    "entraAudience": {
+      "value": "ppls-care"
+    },
+    "admissionsEndpoint": {
+      "value": ""
+    },
+    "deployStaticWebApp": {
+      "value": false
+    },
+    "repoFullName": {
+      "value": "ppls-care/ppls-care"
+    },
+    "branch": {
+      "value": "main"
+    },
+    "deployInvoiceDueTimer": {
+      "value": false
+    },
+    "invoiceDueSchedule": {
+      "value": "0 */30 * * * *"
+    },
+    "invoiceDueUpcomingDays": {
+      "value": 30
     }
   }
 }
