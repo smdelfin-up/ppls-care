@@ -23,3 +23,5 @@ records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
 | `test_qa01_inquiry.py` | QA-01 Inquiry intake (201 / 422 / 429) | admissions |
 | `test_qa02_enroll.py` | QA-02 Enrollment (student Active + StudentEnrolled event) | admissions |
 | `test_qa03_sas.py` | QA-03 Document SAS download (read-only URL; 401/403/404) | admissions |
+| `test_qa04_ledger.py` | QA-04 Ledger read (balance/status/installments; owner-only 403) | billing |
+| `test_qa05_verify.py` | QA-05 Payment verify (balance decremented + PaymentVerified event; re-verify 409) | billing |
