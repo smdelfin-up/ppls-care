@@ -27,3 +27,4 @@ records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
 | `test_qa05_verify.py` | QA-05 Payment verify (balance decremented + PaymentVerified event; re-verify 409) | billing |
 | `test_qa06_cashflow.py` | QA-06 Cash flow (verified collections − expenses over window; Pending excluded) | billing |
 | `test_qa07_announcement.py` | QA-07 Announcement broadcast (201 echo + posted_by_role; 422/401/403) | engagement |
+| `test_qa08_feedback.py` | QA-08 Feedback lifecycle (submit → Open; reply → Answered; list role-gated) | engagement |
