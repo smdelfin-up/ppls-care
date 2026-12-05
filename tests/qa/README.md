@@ -29,3 +29,4 @@ records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
 | `test_qa07_announcement.py` | QA-07 Announcement broadcast (201 echo + posted_by_role; 422/401/403) | engagement |
 | `test_qa08_feedback.py` | QA-08 Feedback lifecycle (submit → Open; reply → Answered; list role-gated) | engagement |
 | `test_qa09_db_roles.py` | QA-09 Least-privilege DB roles (own-schema read/write OK; cross-schema denied) | Postgres 16 (DB roles) |
+| `test_qa10_e2e.py` | QA-10 E2E enrollment→ledger→receipt (inquiry→enroll→ledger→proof→verify→receipt PDF + parent notification) | all three (admissions/billing/engagement) |
