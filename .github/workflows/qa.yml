@@ -49,6 +49,11 @@ jobs:
       PPLS_MOCK_EVENTGRID_PORT: "9000"
       # Fail (rather than skip) the QA tests if a required service is down.
       PPLS_QA_REQUIRE_LIVE: "1"
+      # QA-09: LOGIN role passwords, applied by infra/db/004_roles.sql in the
+      # seed step and read by tests/qa/test_qa09_db_roles.py.
+      ADMISSIONS_SVC_PASSWORD: qa-admissions-svc-pw
+      BILLING_SVC_PASSWORD: qa-billing-svc-pw
+      ENGAGEMENT_SVC_PASSWORD: qa-engagement-svc-pw
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,8 +78,11 @@ jobs:
         env:
           PGPASSWORD: ppls
         run: |
+          # 004_roles.sql runs last so its "ALL TABLES" grants cover every
+          # table created by 001/002/003/005.
           for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
-                   infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql; do
+                   infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql \
+                   infra/db/004_roles.sql; do
             psql -h localhost -U ppls -d ppls_care -v ON_ERROR_STOP=1 -f "$f"
           done
 
