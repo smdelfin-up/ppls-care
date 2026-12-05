@@ -25,3 +25,4 @@ records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
 | `test_qa03_sas.py` | QA-03 Document SAS download (read-only URL; 401/403/404) | admissions |
 | `test_qa04_ledger.py` | QA-04 Ledger read (balance/status/installments; owner-only 403) | billing |
 | `test_qa05_verify.py` | QA-05 Payment verify (balance decremented + PaymentVerified event; re-verify 409) | billing |
+| `test_qa06_cashflow.py` | QA-06 Cash flow (verified collections − expenses over window; Pending excluded) | billing |
