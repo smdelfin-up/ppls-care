@@ -380,7 +380,7 @@ def chain(_mock_eventgrid):
     }
     r = _post(_ADMISSIONS, f"/v1/admissions/leads/{lead_id}/enroll", ENROLL, headers)
     assert r.status_code == 201, r.text
-    student = r.json()
+    student = r.json()["data"]
     student_id = uuid.UUID(student["student_id"])
     guardian_id = uuid.UUID(student["guardian_id"])
 
