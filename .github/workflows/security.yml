@@ -1,0 +1,111 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# OWASP ZAP baseline scan (P-9.12). Spins up Postgres 16 + the three services
+# (same pattern as qa.yml), then runs a ZAP baseline scan against all three
+# service endpoints. Fails the job if any High or Critical finding is present.
+# See tests/security/zap_baseline.conf for scan configuration.
+jobs:
+  zap-baseline:
+    name: OWASP ZAP baseline scan
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ppls_care
+          POSTGRES_USER: ppls
+          POSTGRES_PASSWORD: ppls
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://ppls:ppls@localhost:5432/ppls_care
+      EVENTGRID_TOPIC_ENDPOINT: http://127.0.0.1:9000
+      EVENTGRID_TOPIC_KEY: fake-eventgrid-key
+      BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=https;AccountName=ppls-ci;AccountKey=aW52YWxpZC1rZXk="
+      JWT_AUDIENCE: ppls-care
+      CORS_ORIGINS: http://localhost:5173
+      PPLS_MOCK_EVENTGRID_PORT: "9000"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tooling + service dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pytest==8.4.1" \
+            -r services/admissions-svc/requirements.txt \
+            -r services/billing-svc/requirements.txt \
+            -r services/engagement-svc/requirements.txt
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -y && sudo apt-get install -y postgresql-client
+
+      - name: Seed schema DDL
+        env:
+          PGPASSWORD: ppls
+        run: |
+          for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
+                   infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql \
+                   infra/db/004_roles.sql; do
+            psql -h localhost -U ppls -d ppls_care -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Start services
+        run: |
+          export PYTHONPATH="$(pwd)/shared"
+          (cd services/admissions-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/admissions.log 2>&1 &)
+          (cd services/billing-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8001 > /tmp/billing.log 2>&1 &)
+          (cd services/engagement-svc && nohup uvicorn main:app --host 127.0.0.1 --port 8002 > /tmp/engagement.log 2>&1 &)
+          for port in 8000 8001 8002; do
+            up=0
+            for i in $(seq 1 30); do
+              if curl -fs "http://127.0.0.1:${port}/healthz" > /dev/null 2>&1; then up=1; break; fi
+              sleep 1
+            done
+            if [ "$up" -ne 1 ]; then echo "service on :${port} failed to start:"; cat /tmp/*.log; exit 1; fi
+            echo "service on :${port} is up"
+          done
+
+      - name: Run OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline-v2@v0.12.0
+        id: zap
+        with:
+          target: "http://127.0.0.1:8000"
+          fail_on: "High,Critical"
+          zap_conf: "tests/security/zap_baseline.conf"
+          zap_options: "-t http://127.0.0.1:8000 -t http://127.0.0.1:8001 -t http://127.0.0.1:8002"
+          timeout: "10m"
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: |
+            zap-reports/
+          retention-days: 30
+
+      - name: Fail on High/Critical findings
+        if: failure() && contains(steps.zap.outputs.alerts, 'High') || contains(steps.zap.outputs.alerts, 'Critical')
+        run: |
+          echo "::error::ZAP baseline scan found High/Critical findings. See zap-baseline-report artifact."
+          exit 1

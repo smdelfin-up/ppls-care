@@ -27,7 +27,7 @@ path = "services/engagement-svc"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 # Make the shared package importable in tests without packaging it.
-pythonpath = ["shared"]
+pythonpath = ["shared", "services/admissions-svc", "services/billing-svc", "services/engagement-svc"]
 
 [tool.ruff]
 line-length = 100
