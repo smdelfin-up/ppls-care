@@ -121,8 +121,15 @@ def _import_notify():
     svc_dir = os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "..", "services", "engagement-svc")
     )
-    if svc_dir not in sys.path:
-        sys.path.insert(0, svc_dir)
+    # Ensure engagement-svc is first on the path so 'services' resolves here,
+    # not to billing-svc's services package (also on the path via pyproject.toml).
+    if svc_dir in sys.path:
+        sys.path.remove(svc_dir)
+    sys.path.insert(0, svc_dir)
+    # Clear any cached 'services' package so the import re-resolves.
+    for key in list(sys.modules):
+        if key == "services" or key.startswith("services."):
+            del sys.modules[key]
     # ``ppls_core.config.get_settings()`` requires these; CI (qa.yml) provides
     # real values, so setdefault keeps local runs working without overriding.
     os.environ.setdefault(
