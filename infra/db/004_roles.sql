@@ -6,8 +6,10 @@
 --   admissions_svc_role  -> admissions.*
 --   billing_svc_role     -> billing.*
 --   engagement_svc_role  -> engagement.*
--- No role is granted any privilege on another schema (cross-schema access is
--- denied by default on PostgreSQL 15+ schemas and is never granted here).
+-- Cross-schema access is denied by default on PostgreSQL 15+ schemas and is
+-- granted nowhere, with one minimal exception: billing_svc_role gets read-only
+-- access to admissions.students/guardians for the ledger owner check (see the
+-- "Cross-schema exception" block below).
 --
 -- Role passwords come from the environment (Key Vault in production,
 -- docker/env for local dev). Run with, e.g.:
@@ -64,6 +66,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA billing TO billing_
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA billing TO billing_svc_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA billing
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO billing_svc_role;
+
+-- ---------------------------------------------------------------------------
+-- Cross-schema exception: billing-svc's ledger owner check
+-- (GET /v1/billing/ledgers/{student_ref_id}) joins admissions.students +
+-- admissions.guardians to verify the parent (JWT oid == guardians.entra_user_id)
+-- owns the student before returning the ledger. Minimal read-only grant;
+-- every other cross-schema privilege stays denied.
+-- ---------------------------------------------------------------------------
+GRANT USAGE ON SCHEMA admissions TO billing_svc_role;
+GRANT SELECT ON admissions.students TO billing_svc_role;
+GRANT SELECT ON admissions.guardians TO billing_svc_role;
 
 GRANT USAGE ON SCHEMA engagement TO engagement_svc_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA engagement TO engagement_svc_role;
