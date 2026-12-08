@@ -186,6 +186,10 @@ resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
     description: 'Single public entry point; path-based routing to the three P-7.3 services (see openapi/gateway.yaml).'
     // Empty path = served at the gateway root, so /v1/* hits this API.
     path: ''
+    // Required on 2024-05-01 ("API must define at least one supported protocol").
+    protocols: [
+      'https'
+    ]
   }
 }
 
