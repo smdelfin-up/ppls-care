@@ -56,10 +56,7 @@ SERVICES = (
 # drop an entry once the endpoint lands (or the spec is corrected).
 #   - transitionLeadStatus: spec says PATCH /v1/admissions/leads/{id}/status,
 #     but the service implements POST (P-3.5); a PATCH returns 405.
-#   - listAnnouncements: spec says GET /v1/engagement/announcements, but the
-#     service only implements POST (P-6.8: "there is no GET list endpoint");
-#     a GET returns 405.
-KNOWN_DEVIATION_OPS = ("transitionLeadStatus", "listAnnouncements")
+KNOWN_DEVIATION_OPS = ("transitionLeadStatus",)
 
 REQUIRE_LIVE = os.environ.get("PPLS_CONTRACT_REQUIRE_LIVE") == "1"
 

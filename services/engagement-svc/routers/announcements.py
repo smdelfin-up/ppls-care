@@ -1,4 +1,4 @@
-"""Announcement publish endpoint (P-5.4, QA-07).
+"""Announcement publish + list endpoints (P-5.4, QA-07).
 
 ``POST /v1/engagement/announcements`` — Principal/Admin/Teacher (RBAC matrix:
 ``engagement`` = ``full_broadcast`` / ``posts_logs``). Inserts an
@@ -6,6 +6,12 @@
 JWT, then dispatches a push notification to ``target_audience`` via the
 ``NOTIFICATION_PROVIDER`` (ACS default; Android FCM gateway switchable by env)
 and records the dispatch result.
+
+``GET /v1/engagement/announcements`` — newest-first list, role-scoped:
+staff (Principal/Admin/Teacher) see all rows; an Enrolled Parent sees
+``All Parents`` rows plus rows whose ``target_audience`` equals the JWT
+``student_level`` claim (401 when the claim is missing — see
+``docs/claims.md``). Any other role gets 403.
 """
 
 from __future__ import annotations
@@ -29,10 +35,7 @@ _PUBLISH_ROLES = (Role.PRINCIPAL, Role.ADMIN_FINANCE, Role.TEACHER)
 router = APIRouter(
     prefix="/v1/engagement/announcements",
     tags=["announcements"],
-    dependencies=[
-        Depends(get_current_user),
-        Depends(require_role(*_PUBLISH_ROLES)),
-    ],
+    dependencies=[Depends(get_current_user)],
 )
 
 
@@ -48,7 +51,7 @@ def _posted_by_role(user: UserPrincipal) -> str:
 async def publish_announcement(
     payload: AnnouncementCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    user: Annotated[UserPrincipal, Depends(require_role(*_PUBLISH_ROLES))],
 ) -> AnnouncementOut:
     """Publish an announcement and notify the target audience."""
     posted_by_role = _posted_by_role(user)
@@ -99,3 +102,58 @@ async def publish_announcement(
         posted_by_role=row[4],
         published_at=row[5],
     )
+
+
+_RETURNING = (
+    "announcement_id, title, body, target_audience, posted_by_role, published_at"
+)
+
+
+def _out(row) -> AnnouncementOut:
+    return AnnouncementOut(
+        announcement_id=row[0],
+        title=row[1],
+        body=row[2],
+        target_audience=row[3],
+        posted_by_role=row[4],
+        published_at=row[5],
+    )
+
+
+@router.get("", response_model=list[AnnouncementOut])
+async def list_announcements(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+) -> list[AnnouncementOut]:
+    """List announcements newest-first, scoped by role.
+
+    Staff (Principal/Admin/Teacher) see every row. An Enrolled Parent sees
+    ``All Parents`` rows plus rows whose ``target_audience`` equals the JWT
+    ``student_level`` claim (401 when the claim is missing — mirrors the
+    feedback ``guardian_ref_id`` pattern; see ``docs/claims.md``). Any other
+    role gets 403.
+    """
+    if user.has_any(_PUBLISH_ROLES):
+        where = ""
+        params: dict[str, object] = {}
+    elif user.has_any(Role.ENROLLED_PARENT):
+        level = user.claims.get("student_level")
+        if not level:
+            raise HTTPException(status_code=401, detail="token missing student_level claim")
+        where = "WHERE target_audience = 'All Parents' OR target_audience = :level"
+        params = {"level": str(level)}
+    else:
+        raise HTTPException(status_code=403, detail="forbidden")
+
+    result = await db.execute(
+        text(
+            f"""
+            SELECT {_RETURNING}
+            FROM engagement.announcements
+            {where}
+            ORDER BY published_at DESC
+            """
+        ),
+        params,
+    )
+    return [_out(row) for row in result]
