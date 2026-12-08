@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from models import Document, InquiryLead
 from ppls_core.blobs import BlobDocumentStore
 from ppls_core.db import get_db
@@ -46,12 +46,11 @@ def _lead_dict(lead: InquiryLead) -> dict:
 
 @router.get("")
 async def list_leads(
-    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     lead_status: Annotated[str | None, Query(alias="lead_status")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> dict:
+) -> list[dict]:
     query = select(InquiryLead)
     if lead_status is not None:
         query = query.where(InquiryLead.lead_status == lead_status)
@@ -59,32 +58,22 @@ async def list_leads(
         query.order_by(InquiryLead.created_at.desc()).limit(limit).offset(offset)
     )
     leads = result.scalars().all()
-    return {
-        "success": True,
-        "request_id": request.state.request_id,
-        "data": [LeadOut.model_validate(_lead_dict(l)).model_dump() for l in leads],
-    }
+    # Return the raw payload; EnvelopeMiddleware wraps it as
+    # {success, data, request_id}. (request.state.request_id is never set —
+    # the envelope supplies request_id from the X-Request-Id header.)
+    return [LeadOut.model_validate(_lead_dict(l)).model_dump() for l in leads]
 
 
 @router.get("/{lead_id}")
 async def get_lead(
-    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     lead_id: uuid.UUID,
 ) -> dict:
     result = await db.execute(select(InquiryLead).where(InquiryLead.lead_id == lead_id))
     lead = result.scalar_one_or_none()
     if lead is None:
-        return {
-            "success": False,
-            "request_id": request.state.request_id,
-            "error": {"code": "NOT_FOUND", "message": "Lead not found."},
-        }
-    return {
-        "success": True,
-        "request_id": request.state.request_id,
-        "data": LeadOut.model_validate(_lead_dict(lead)).model_dump(),
-    }
+        raise HTTPException(status_code=404, detail="Lead not found.")
+    return LeadOut.model_validate(_lead_dict(lead)).model_dump()
 
 
 @router.post("/{lead_id}/status")
@@ -97,11 +86,7 @@ async def update_lead_status(
     result = await db.execute(select(InquiryLead).where(InquiryLead.lead_id == lead_id))
     lead = result.scalar_one_or_none()
     if lead is None:
-        return {
-            "success": False,
-            "request_id": request.state.request_id,
-            "error": {"code": "NOT_FOUND", "message": "Lead not found."},
-        }
+        raise HTTPException(status_code=404, detail="Lead not found.")
     lead.lead_status = payload.status
     lead.updated_at = datetime.now(UTC)
     await db.commit()
@@ -110,11 +95,7 @@ async def update_lead_status(
         f"/admissions/leads/{lead_id}",
         {"lead_id": str(lead_id), "status": payload.status},
     )
-    return {
-        "success": True,
-        "request_id": request.state.request_id,
-        "data": {"lead_id": str(lead_id), "status": payload.status},
-    }
+    return {"lead_id": str(lead_id), "status": payload.status}
 
 
 @router.post("/documents")
@@ -131,11 +112,7 @@ async def upload_document(
     blob_store: BlobDocumentStore = request.app.state.blob_store
     content = await file.read()
     if not content:
-        return {
-            "success": False,
-            "request_id": request.state.request_id,
-            "error": {"code": "VALIDATION_ERROR", "message": "Uploaded file is empty."},
-        }
+        raise HTTPException(status_code=422, detail="Uploaded file is empty.")
     path = f"guardians/{guardian_id}/{doc_type}"
     await blob_store.upload(path, content)
     doc = Document(
@@ -158,14 +135,10 @@ async def upload_document(
         {"document_id": str(doc.document_id), "guardian_id": str(guardian_id), "doc_type": doc_type},
     )
     return {
-        "success": True,
-        "request_id": request.state.request_id,
-        "data": {
-            "document_id": str(doc.document_id),
-            "doc_type": doc_type,
-            "file_path": doc.file_path,
-            "file_size": len(content),
-        },
+        "document_id": str(doc.document_id),
+        "doc_type": doc_type,
+        "file_path": doc.file_path,
+        "file_size": len(content),
     }
 
 
@@ -178,16 +151,8 @@ async def download_document(
     result = await db.execute(select(Document).where(Document.document_id == document_id))
     doc = result.scalar_one_or_none()
     if doc is None:
-        return {
-            "success": False,
-            "request_id": request.state.request_id,
-            "error": {"code": "NOT_FOUND", "message": "Document not found."},
-        }
+        raise HTTPException(status_code=404, detail="Document not found.")
     blob_store: BlobDocumentStore = request.app.state.blob_store
     expires_at = datetime.now(UTC) + timedelta(hours=1)
     url, _ = blob_store.generate_read_sas(doc.file_path, expires_at)
-    return {
-        "success": True,
-        "request_id": request.state.request_id,
-        "data": {"download_url": url, "expires_at": expires_at.isoformat()},
-    }
+    return {"download_url": url, "expires_at": expires_at.isoformat()}

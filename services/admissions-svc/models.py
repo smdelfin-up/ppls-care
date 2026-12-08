@@ -95,12 +95,10 @@ class InquiryLead(UUIDPrimaryKeyMixin, Base):
     target_level: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)
     lead_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Inquiry")
-    guardian_id: Mapped[object | None] = mapped_column(
-        ForeignKey("admissions.guardians.guardian_id", ondelete="SET NULL"), nullable=True
-    )
-    child_id: Mapped[object | None] = mapped_column(
-        ForeignKey("admissions.children.child_id", ondelete="SET NULL"), nullable=True
-    )
+    # NOTE: guardian_id/child_id were removed — they are not columns on
+    # admissions.inquiry_leads (canonical DDL infra/db/001_admissions.sql).
+    # The lead<->guardian/student link lives on admissions.students
+    # (students.lead_id / students.guardian_id), not on inquiry_leads.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
