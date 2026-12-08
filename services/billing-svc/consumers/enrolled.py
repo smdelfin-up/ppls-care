@@ -70,7 +70,11 @@ async def on_event_grid(
     initialized: list[str] = []
     receipts: list[str] = []
     for event in payload:
-        etype = event.get("type")
+        # EventGridEvent schema (the topic's schema) carries the event type in
+        # "eventType"; CloudEvent schema carries it in "type". Accept both so
+        # deliveries from the topic and legacy CloudEvent-shaped test payloads
+        # both dispatch correctly.
+        etype = event.get("type") or event.get("eventType")
         data = event.get("data", {})
         if etype == _STUDENT_ENROLLED:
             student_ref_id = UUID(data["student_id"])

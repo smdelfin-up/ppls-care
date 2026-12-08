@@ -91,7 +91,11 @@ async def on_event_grid(
     notified: list[str] = []
     skipped = 0
     for event in payload:
-        etype = event.get("type")
+        # EventGridEvent schema (the topic's schema) carries the event type in
+        # "eventType"; CloudEvent schema carries it in "type". Accept both so
+        # deliveries from the topic and legacy CloudEvent-shaped test payloads
+        # both dispatch correctly.
+        etype = event.get("type") or event.get("eventType")
         if etype not in (_PAYMENT_VERIFIED, _INVOICE_DUE):
             continue
         event_id = event.get("id")
