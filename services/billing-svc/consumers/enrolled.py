@@ -50,6 +50,23 @@ async def on_event_grid(
     Always returns 200 so Event Grid does not retry events that were
     already applied (idempotent).
     """
+    # Event Grid subscription-validation handshake: when a webhook subscription is
+    # created (or re-validated), Event Grid posts a single
+    # Microsoft.EventGrid.SubscriptionValidationEvent and expects the validationCode
+    # echoed back as {"validationResponse": <code>}.
+    validation = next(
+        (e for e in payload
+         if e.get("eventType") == "Microsoft.EventGrid.SubscriptionValidationEvent"),
+        None,
+    )
+    if validation is not None:
+        # validationCode may arrive at the top level or nested in data,
+        # depending on the Event Grid schema version in use.
+        code = validation.get("validationCode") or (
+            validation.get("data") or {}
+        ).get("validationCode", "")
+        return {"validationResponse": code}
+
     initialized: list[str] = []
     receipts: list[str] = []
     for event in payload:
