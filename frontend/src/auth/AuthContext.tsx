@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { onAuthEvent, setAuthToken } from './tokenStore';
 import { ROLES, type Role } from '../types/roles';
+import type { TestAccount } from './testAccounts';
 
 /**
  * Auth context (P-6.2).
@@ -86,6 +87,50 @@ export function mintDevToken(role: Role, userId = 'dev-user'): string {
     }),
   );
   return `${header}.${payload}.dev`;
+}
+
+/**
+ * Mint a dev JWT for a tester account, carrying its full claim set: `oid`,
+ * `roles`, `name`, `aud`, `exp`, plus the parent `guardian_ref_id` /
+ * `student_level` claims when present. Used by the credential sign-in screen.
+ */
+export function mintAccountToken(account: TestAccount): string {
+  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload: Record<string, unknown> = {
+    oid: account.oid,
+    roles: [account.role],
+    name: account.name,
+    aud: 'ppls-care',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+  if (account.guardianRefId) payload.guardian_ref_id = account.guardianRefId;
+  if (account.studentLevel) payload.student_level = account.studentLevel;
+  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.dev`;
+}
+
+/**
+ * Re-mint the current token with a different `roles` entry while preserving the
+ * account's identity claims (`oid`, `name`) and parent claims. Used by the
+ * header role switcher so switching roles never drops the parent claims that
+ * Feedback / Announcements need.
+ */
+export function remintWithRole(currentToken: string | null, role: Role): string {
+  const claims = currentToken ? decodeJwt(currentToken) : null;
+  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload: Record<string, unknown> = {
+    oid: typeof claims?.oid === 'string' ? claims.oid : 'dev-user',
+    roles: [role],
+    name: typeof claims?.name === 'string' ? claims.name : `Dev ${role}`,
+    aud: 'ppls-care',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+  if (claims && typeof claims.guardian_ref_id === 'string') {
+    payload.guardian_ref_id = claims.guardian_ref_id;
+  }
+  if (claims && typeof claims.student_level === 'string') {
+    payload.student_level = claims.student_level;
+  }
+  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.dev`;
 }
 
 interface AuthContextValue {
