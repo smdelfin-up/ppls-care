@@ -75,13 +75,13 @@ export function userFromToken(token: string | null): AuthUser | null {
 
 /** Mint an unsigned dev JWT carrying a single role (dev sign-in only). */
 export function mintDevToken(role: Role, userId = 'dev-user'): string {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'none', typ: 'JWT' }));
+  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(
     JSON.stringify({
       oid: userId,
       roles: [role],
       name: `Dev ${role}`,
-      aud: 'ppls-care-dev',
+      aud: 'ppls-care',
       exp: Math.floor(Date.now() / 1000) + 3600,
     }),
   );
