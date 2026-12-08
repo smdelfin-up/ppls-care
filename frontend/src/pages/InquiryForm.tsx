@@ -31,7 +31,7 @@ const FIELDS: FieldSpec[] = [
   { field: 'name', label: 'Parent / guardian name', type: 'text', placeholder: 'Juan Dela Cruz', min: 1, max: 150 },
   { field: 'contact', label: 'Contact number', type: 'tel', placeholder: '0917 123 4567', min: 3, max: 20 },
   { field: 'source', label: 'How did you hear about us?', type: 'text', placeholder: 'Facebook, Referral, Walk-in', min: 1, max: 60 },
-  { field: 'level_of_interest', label: 'Target level', type: 'text', placeholder: 'Kinder 1, Grade 3', min: 1, max: 50 },
+  { field: 'level_of_interest', label: 'Target level', type: 'text', placeholder: 'Nursery, Preschool, Kinder 1', min: 1, max: 50 },
 ];
 
 const EMPTY: InquiryCreate = { name: '', contact: '', source: '', level_of_interest: '' };

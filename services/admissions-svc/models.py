@@ -59,29 +59,6 @@ class Child(UUIDPrimaryKeyMixin, Base):
     guardian: Mapped[Guardian] = relationship(back_populates="children")
 
 
-class Enrollment(UUIDPrimaryKeyMixin, Base):
-    __tablename__ = "enrollments"
-    __table_args__ = (
-        UniqueConstraint(
-            "child_id", "academic_year", "semester", name="uq_enrollment_child_year_sem"
-        ),
-        {"schema": "admissions"},
-    )
-
-    enrollment_id = UUIDPrimaryKeyMixin.pk()
-    child_id: Mapped[object] = mapped_column(
-        ForeignKey("admissions.children.child_id", ondelete="CASCADE"), nullable=False
-    )
-    academic_year: Mapped[str] = mapped_column(Text, nullable=False)
-    semester: Mapped[str] = mapped_column(Text, nullable=False)
-    grade_level: Mapped[str] = mapped_column(Text, nullable=False)
-    section: Mapped[str | None] = mapped_column(Text, nullable=True)
-    is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default="now()"
-    )
-
-
 class InquiryLead(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "inquiry_leads"
     __table_args__ = (
@@ -94,6 +71,13 @@ class InquiryLead(UUIDPrimaryKeyMixin, Base):
     contact_no: Mapped[str] = mapped_column(Text, nullable=False)
     target_level: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)
+    # child_name/child_dob/email exist on the canonical DDL table (001, relaxed
+    # to nullable by 005) and are part of the documented Lead response schema
+    # (openapi/admissions.yaml) + the frontend Lead type. Map them so the leads
+    # endpoints can return them (LeadPipeline card titles, Enrollment prefill).
+    child_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    child_dob: Mapped[date | None] = mapped_column(Date, nullable=True)
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)
     lead_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Inquiry")
     # NOTE: guardian_id/child_id were removed — they are not columns on
     # admissions.inquiry_leads (canonical DDL infra/db/001_admissions.sql).

@@ -31,7 +31,7 @@ const LEADS: Lead[] = [
     child_name: 'Maria Santos',
     parent_name: 'Ana Santos',
     contact_no: '09171234567',
-    target_level: 'Grade 10',
+    target_level: 'Kinder 1',
     lead_status: 'New Inquiry',
     created_at: '2026-02-01T00:00:00Z',
   },

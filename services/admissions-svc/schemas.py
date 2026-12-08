@@ -53,7 +53,7 @@ class InquiryCreate(BaseModel):
     level_of_interest: str = Field(
         min_length=1,
         max_length=50,
-        description="Target level (e.g. Kinder 1, Grade 3).",
+        description="Target level (e.g. Nursery, Preschool, Kinder 1).",
     )
 
 
@@ -81,13 +81,21 @@ class Lead(BaseModel):
 
 
 class LeadOut(BaseModel):
-    """inquiry_leads output for the leads management endpoints (P-3.5)."""
+    """inquiry_leads output for the leads management endpoints (P-3.5).
+
+    Mirrors the ``Lead`` schema in openapi/admissions.yaml (child_name,
+    child_dob and email are nullable — captured during follow-up, null for
+    public intake per 005_admissions_inquiry_nullable.sql).
+    """
 
     lead_id: UUID
+    child_name: str | None = None
+    child_dob: date | None = None
     parent_name: str
     contact_no: str
     target_level: str
     source: str
+    email: str | None = None
     lead_status: str
     created_at: datetime
     updated_at: datetime

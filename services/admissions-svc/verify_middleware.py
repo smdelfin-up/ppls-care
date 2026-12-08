@@ -30,7 +30,7 @@ VALID = {
     "name": "Maria Santos",
     "contact": "09189876543",
     "source": "Referral",
-    "level_of_interest": "Grade 3",
+    "level_of_interest": "Kinder 1",
 }
 
 app = create_app()
@@ -101,7 +101,7 @@ async def check_db() -> None:
         assert row == (
             "Maria Santos",
             "09189876543",
-            "Grade 3",
+            "Kinder 1",
             "Referral",
             "New Inquiry",
         ), row

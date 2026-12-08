@@ -243,7 +243,7 @@ components:
           type: string
           minLength: 1
           maxLength: 50
-          description: Target level (e.g. Kinder 1, Grade 3).
+          description: Target level (e.g. Nursery, Preschool, Kinder 1).
     Lead:
       type: object
       required: [lead_id, lead_status, created_at]
@@ -305,7 +305,7 @@ components:
               format: date
         level_enrolled:
           type: string
-          description: e.g. Kinder 1, Grade 3.
+          description: e.g. Nursery, Preschool, Kinder 1.
         school_year:
           type: string
           description: e.g. 2026-2027.

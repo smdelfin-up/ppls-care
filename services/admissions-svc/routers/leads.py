@@ -34,10 +34,13 @@ router = APIRouter(
 def _lead_dict(lead: InquiryLead) -> dict:
     return {
         "lead_id": str(lead.lead_id),
+        "child_name": lead.child_name,
+        "child_dob": lead.child_dob.isoformat() if lead.child_dob else None,
         "parent_name": lead.parent_name,
         "contact_no": lead.contact_no,
         "target_level": lead.target_level,
         "source": lead.source,
+        "email": lead.email,
         "lead_status": lead.lead_status,
         "created_at": lead.created_at.isoformat(),
         "updated_at": lead.updated_at.isoformat(),

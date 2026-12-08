@@ -95,8 +95,8 @@ def test_valid_inquiry_echoes_supplied_request_id() -> None:
     "bad_payload",
     [
         {},  # every field is required
-        {"name": "", "contact": "09171234567", "source": "Referral", "level_of_interest": "Grade 3"},
-        {"name": "Maria Dela Cruz", "contact": "01", "source": "Referral", "level_of_interest": "Grade 3"},
+        {"name": "", "contact": "09171234567", "source": "Referral", "level_of_interest": "Kinder 1"},
+        {"name": "Maria Dela Cruz", "contact": "01", "source": "Referral", "level_of_interest": "Kinder 1"},
         {"name": "Maria Dela Cruz", "contact": "09171234567", "source": "Referral"},
     ],
     ids=["empty-body", "empty-name", "contact-too-short", "missing-field"],
