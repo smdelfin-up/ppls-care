@@ -1,9 +1,7 @@
 {
   "$schema": "https://schema.azurestaticwebapps.com/0.1/schema.json",
-  "config": {
-    "navigationFallback": {
-      "rewrite": "/index.html",
-      "exclude": ["/assets", "/favicon.ico"]
-    }
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": ["/assets/*", "/favicon.ico"]
   }
 }
