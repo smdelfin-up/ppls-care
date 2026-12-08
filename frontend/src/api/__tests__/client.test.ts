@@ -31,6 +31,30 @@ beforeAll(async () => {
         res.end(JSON.stringify({ lead_id: LEAD_ID }));
         return;
       }
+      // admissions-svc wraps 2xx bodies in {success, data, request_id}
+      if (req.method === 'GET' && req.url === '/v1/admissions/leads') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            data: [{ lead_id: LEAD_ID, child_name: 'Juan', lead_status: 'New Inquiry' }],
+            request_id: 'stub-request-id',
+          }),
+        );
+        return;
+      }
+      // admissions-svc error envelope: {success: false, error: {code, message}, request_id}
+      if (req.method === 'GET' && req.url === '/v1/admissions/leads/missing') {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: { code: 'NOT_FOUND', message: 'Lead not found' },
+            request_id: 'stub-request-id',
+          }),
+        );
+        return;
+      }
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ detail: 'Not Found' }));
     });
@@ -53,5 +77,24 @@ describe('api client 201 round-trip (P-6.3)', () => {
 
     expect(res.lead_id).toBe(LEAD_ID);
     expect(JSON.parse(lastBody ?? 'null')).toEqual(BODY);
+  });
+
+  it('listLeads unwraps the admissions envelope into a raw Lead[]', async () => {
+    const { api } = await import('../client');
+    const leads = await api.listLeads();
+
+    expect(Array.isArray(leads)).toBe(true);
+    expect(leads).toHaveLength(1);
+    expect(leads[0].lead_id).toBe(LEAD_ID);
+  });
+
+  it('surfaces the admissions error-envelope message on non-2xx', async () => {
+    const { apiFetch, ApiError } = await import('../client');
+
+    await expect(apiFetch('/v1/admissions/leads/missing')).rejects.toThrow(ApiError);
+    await expect(apiFetch('/v1/admissions/leads/missing')).rejects.toMatchObject({
+      status: 404,
+      detail: 'Lead not found',
+    });
   });
 });

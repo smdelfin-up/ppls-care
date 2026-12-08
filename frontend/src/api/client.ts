@@ -48,6 +48,27 @@ interface ApiFetchOptions {
   query?: Record<string, string | undefined>;
 }
 
+/**
+ * admissions-svc wraps every 2xx JSON response in the PPLS-CARE envelope
+ * (`{success, data, request_id}` — see services/admissions-svc/middleware.py);
+ * billing-svc and engagement-svc return raw payloads. Unwrap only when the
+ * body carries the full envelope signature, so raw responses (arrays, plain
+ * objects without `request_id`) pass through untouched.
+ */
+function unwrapEnvelope<T>(body: unknown): T {
+  if (
+    body !== null &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    'success' in body &&
+    'data' in body &&
+    'request_id' in body
+  ) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
+}
+
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
   const { method = 'GET', body, query } = options;
 
@@ -89,8 +110,18 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   if (!res.ok) {
     let detail = res.statusText;
     try {
-      const data = (await res.json()) as { detail?: unknown };
-      detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data);
+      const data = (await res.json()) as {
+        detail?: unknown;
+        error?: { message?: unknown };
+      };
+      if (typeof data.detail === 'string') {
+        detail = data.detail;
+      } else if (data.error && typeof data.error.message === 'string') {
+        // admissions-svc error envelope: {success: false, error: {code, message}, request_id}
+        detail = data.error.message;
+      } else {
+        detail = JSON.stringify(data);
+      }
     } catch {
       /* non-JSON error body: keep statusText */
     }
@@ -98,7 +129,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   }
 
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  return unwrapEnvelope<T>(await res.json());
 }
 
 /** Typed endpoints — one per `openapi/gateway.yaml` operation. */
