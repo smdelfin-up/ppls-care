@@ -131,6 +131,11 @@ ${roleHeaderXml}
 resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
   name: '${deploymentName}-apim'
   location: location
+  // Required by ARM (missing sku => "InvalidParameters: skuproperties").
+  sku: {
+    name: skuName
+    capacity: 1
+  }
   tags: {
     service: 'ppls-care'
     phase: 'P-7.6'
@@ -138,14 +143,11 @@ resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
   properties: {
     publisherName: 'PPLS-CARE'
     publisherEmail: publisherEmail
-    // Auto-assigned public gateway URL (the platform assigns this host).
-    gatewayUrl: 'https://${deploymentName}-apim.${location}.azure-api.net'
-    subscriptionKeyName: 'subscription-key'
-    enableClientCertificate: false
-    // VNet integration so the gateway can reach the .internal Container
-    // Apps FQDNs (null properties are omitted from the generated template).
-    virtualNetworkType: appSubnetId != '' ? 'Delegated' : null
-    subnetId: appSubnetId != '' ? appSubnetId : null
+    // NOTE: gatewayUrl is auto-assigned by the platform (read-only in
+    // 2024-05-01); subscriptionKeyName/enableClientCertificate/virtualNetworkType/
+    // subnetId are not valid properties on this API version and were removed.
+    // VNet integration is not used here — the backends are public Container
+    // Apps FQDNs (appSubnetId stays empty for this deployment).
   }
 }
 
