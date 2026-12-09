@@ -50,15 +50,14 @@ var topicName = '${deploymentName}-events'
 var billingWebhook = billingEndpoint == '' ? 'https://${deploymentName}-billing.${environmentName}.internal' : billingEndpoint
 var engagementWebhook = engagementEndpoint == '' ? 'https://${deploymentName}-engagement.${environmentName}.internal' : engagementEndpoint
 
-resource topic 'Microsoft.EventGrid/topics@2023-12-15' = {
+resource topic 'Microsoft.EventGrid/topics@2025-02-15' = {
   name: topicName
   location: location
   properties: {
-    topicType: 'Custom'
   }
 }
 
-resource billingSub 'Microsoft.EventGrid/topics/topics@2023-12-15' = {
+resource billingSub 'Microsoft.EventGrid/topics/topics@2025-02-15' = {
   name: '${deploymentName}-billing-sub'
   parent: topic
   properties: {
@@ -75,7 +74,7 @@ resource billingSub 'Microsoft.EventGrid/topics/topics@2023-12-15' = {
   }
 }
 
-resource engagementSub 'Microsoft.EventGrid/topics/topics@2023-12-15' = {
+resource engagementSub 'Microsoft.EventGrid/topics/topics@2025-02-15' = {
   name: '${deploymentName}-engagement-sub'
   parent: topic
   properties: {

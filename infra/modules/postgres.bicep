@@ -57,7 +57,7 @@ param publicNetworkAccess string = 'Enabled'
 @description('Name of the database to create on the server.')
 param databaseName string = 'ppls-care'
 
-resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2023-03-01' = {
+resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: '${deploymentName}-pg'
   location: location
   sku: {
@@ -68,18 +68,19 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2023-03-01' = {
     administratorLogin: adminLogin
     administratorLoginPassword: adminPassword
     version: postgresVersion
-    publicNetworkAccess: publicNetworkAccess
-    storageProfile: {
+    network: {
+      publicNetworkAccess: publicNetworkAccess
+    }
+    storage: {
       storageSizeGB: storageSizeGB
-      storageType: storageType
+      type: storageType
     }
   }
 }
 
-resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-03-01' = {
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   name: databaseName
   parent: server
-  location: location
 }
 
 output serverId string = server.id
