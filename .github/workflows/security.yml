@@ -95,7 +95,7 @@ jobs:
           done
 
       - name: ZAP scan — admissions-svc
-        uses: zaproxy/action-baseline@v0.12.0
+        uses: zaproxy/action-baseline@v0.15.0
         id: zap-admissions
         with:
           target: "http://127.0.0.1:8000"
@@ -110,7 +110,7 @@ jobs:
           done
 
       - name: ZAP scan — billing-svc
-        uses: zaproxy/action-baseline@v0.12.0
+        uses: zaproxy/action-baseline@v0.15.0
         id: zap-billing
         with:
           target: "http://127.0.0.1:8001"
@@ -125,7 +125,7 @@ jobs:
           done
 
       - name: ZAP scan — engagement-svc
-        uses: zaproxy/action-baseline@v0.12.0
+        uses: zaproxy/action-baseline@v0.15.0
         id: zap-engagement
         with:
           target: "http://127.0.0.1:8002"
