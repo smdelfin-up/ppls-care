@@ -79,6 +79,33 @@ param eventGridTopicEndpoint string = ''
 @description('Comma-separated list of allowed CORS origins for the services.')
 param corsOrigins string = '*'
 
+@description('Container app name prefix (apps become <prefix>-<svc>; live apps use "ppls").')
+param appNamePrefix string = 'ppls'
+
+@description('ACR password for registry pull (secret).')
+@secure()
+param acrPassword string = ''
+
+@description('Event Grid topic access key (secret).')
+@secure()
+param eventGridTopicKey string = ''
+
+@description('Blob Storage connection string (secret).')
+@secure()
+param blobConnectionString string = ''
+
+@description('Admissions-svc database URL (secret).')
+@secure()
+param admissionsDatabaseUrl string = ''
+
+@description('Billing-svc database URL (secret).')
+@secure()
+param billingDatabaseUrl string = ''
+
+@description('Engagement-svc database URL (secret).')
+@secure()
+param engagementDatabaseUrl string = ''
+
 @description('Set to true to deploy the API Management gateway (P-7.6). Keep false until the P-7.3 Container Apps exist (the gateway routes to their internal FQDNs).')
 param deployApiManagement bool = false
 
@@ -148,12 +175,19 @@ module containerAppsModule './modules/containerapps.bicep' = if (deployContainer
   name: '${deploymentName}-containerapps'
   params: {
     deploymentName: deploymentName
+    appNamePrefix: appNamePrefix
     location: location
     acrServer: acrServer
     imageTag: imageTag
     maxReplicas: caMaxReplicas
     eventGridTopicEndpoint: eventGridTopicEndpoint
     corsOrigins: corsOrigins
+    acrPassword: acrPassword
+    eventGridTopicKey: eventGridTopicKey
+    blobConnectionString: blobConnectionString
+    admissionsDatabaseUrl: admissionsDatabaseUrl
+    billingDatabaseUrl: billingDatabaseUrl
+    engagementDatabaseUrl: engagementDatabaseUrl
   }
 }
 
@@ -247,6 +281,9 @@ output postgresServiceRoles array = deployPostgres ? postgresModule.outputs.serv
 output containerAppsEnvironmentId string = deployContainerApps ? containerAppsModule.outputs.environmentId : ''
 output containerAppsEnvironmentName string = deployContainerApps ? containerAppsModule.outputs.environmentName : ''
 output containerAppNames array = deployContainerApps ? containerAppsModule.outputs.appNames : []
+output admissionsFqdn string = deployContainerApps ? containerAppsModule.outputs.admissionsFqdn : ''
+output billingFqdn string = deployContainerApps ? containerAppsModule.outputs.billingFqdn : ''
+output engagementFqdn string = deployContainerApps ? containerAppsModule.outputs.engagementFqdn : ''
 
 // BCP318 warnings on these ternaries are expected: the modules are conditional
 // on deployStorageKeyVault, and the ternary is lazily evaluated at deploy time.

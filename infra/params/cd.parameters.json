@@ -32,10 +32,10 @@
       "value": true
     },
     "billingEndpoint": {
-      "value": ""
+      "value": "https://ppls-billing.whitemoss-182720dc.eastasia.azurecontainerapps.io"
     },
     "engagementEndpoint": {
-      "value": ""
+      "value": "https://ppls-engagement.whitemoss-182720dc.eastasia.azurecontainerapps.io"
     },
     "deployStorageKeyVault": {
       "value": true
@@ -60,6 +60,27 @@
     },
     "corsOrigins": {
       "value": "*"
+    },
+    "appNamePrefix": {
+      "value": "ppls"
+    },
+    "acrPassword": {
+      "value": ""
+    },
+    "eventGridTopicKey": {
+      "value": ""
+    },
+    "blobConnectionString": {
+      "value": ""
+    },
+    "admissionsDatabaseUrl": {
+      "value": ""
+    },
+    "billingDatabaseUrl": {
+      "value": ""
+    },
+    "engagementDatabaseUrl": {
+      "value": ""
     },
     "deployApiManagement": {
       "value": true

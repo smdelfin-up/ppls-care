@@ -1,51 +1,27 @@
 // P-7.3 — Container Apps environment + three service apps.
 //
-// Creates:
-//   - Container Apps environment `<prefix>-cae`
-//   - Three Container Apps, one per backend service (each maps to the Docker
-//     image built from services/<svc>/Dockerfile, build context = repo root):
-//       <prefix>-admissions  -> services/admissions-svc/Dockerfile
-//       <prefix>-billing     -> services/billing-svc/Dockerfile
-//       <prefix>-engagement  -> services/engagement-svc/Dockerfile
+// Aligned with the live `ppls-*` container apps already running in ppls-care-rg
+// so the CD pipeline UPDATES them instead of creating a parallel `ppls-care-*`
+// set:
+//   - Environment `<deploymentName>-cae` (= ppls-care-cae, unchanged).
+//   - Apps `<appNamePrefix>-<svc>` (= ppls-admissions / ppls-billing /
+//     ppls-engagement), external ingress on port 8000, ACR registry pull via
+//     passwordSecretRef, 0.25 cpu / 0.5Gi, scale-to-zero.
 //
-// Scale-to-zero: every app has minReplicas = 0 (maxReplicas parameterized).
-// Internal endpoints: ingress.internal = true — apps are reachable only from
-// within the environment (internal FQDN `<app>.<env>.internal`), never from
-// the Internet. The API Management gateway (P-7.6) is the public entry point.
+// Secrets are supplied inline by the CD pipeline (GitHub Actions secrets ->
+// cd.yml -> az deployment parameters) to match the live apps' inline env. The
+// CD pipeline must provide: admissionsDatabaseUrl, billingDatabaseUrl,
+// engagementDatabaseUrl, eventGridTopicKey, blobConnectionString, acrPassword.
 //
-// Env from Key Vault: each app declares Key Vault references in its own
-// properties.configuration.secrets (secretRef.name = Key Vault secret name);
-// the container env resolves them via valueFrom.secretRef. No secret value
-// ever passes through Bicep parameters. The environment's system-assigned
-// identity needs `get`/`list` on the Key Vault (P-7.5).
-//
-// Key Vault secret contract (created in P-7.5):
-//   <prefix>-admissions-dsn        full async DSN for admissions_svc_role
-//   <prefix>-billing-dsn           full async DSN for billing_svc_role
-//   <prefix>-engagement-dsn        full async DSN for engagement_svc_role
-//   <prefix>-eventgrid-topic-key   Event Grid topic access key (P-7.4)
-//   <prefix>-blob-connection-string Blob Storage connection string (P-7.5)
-// The DSN secrets embed the server FQDN + role password, so the deploy
-// pipeline composes them after the PostgreSQL server (P-7.2) exists.
-//
-// Non-secret env (inline values, parameterized): EVENTGRID_TOPIC_ENDPOINT,
-// BLOB_CONTAINER, NOTIFICATION_PROVIDER, JWT_AUDIENCE, CORS_ORIGINS,
-// REDIS_URL (empty = in-process idempotency store; set later when a Redis
-// instance is provisioned).
-//
-// Images: `<acrServer>/ppls-<service>:<imageTag>`. ACR itself is provisioned
-// by the CD pipeline (P-8.3); leave acrServer empty to reference unqualified
-// image names (e.g. locally built images).
-//
-// VNet integration: intentionally NOT configured — it requires the
-// Microsoft.App/managedEnvironments delegation on the P-7.1 app subnet,
-// which is a follow-up hardening step. Until then the apps reach PostgreSQL
-// via its public endpoint + firewall rules.
+// Images: `<acrServer>/<appNamePrefix>-<svc>:<imageTag>`.
 //
 // Build: az bicep build --file infra/modules/containerapps.bicep
 
 @description('Deployment name prefix (environment becomes <prefix>-cae).')
 param deploymentName string = 'ppls-care'
+
+@description('Container app name prefix (apps become <prefix>-<svc>).')
+param appNamePrefix string = 'ppls'
 
 @description('Azure region for the environment and apps.')
 param location string = resourceGroup().location
@@ -59,20 +35,14 @@ param imageTag string = 'latest'
 @description('Max replicas per app (min is always 0 — scale-to-zero).')
 param maxReplicas int = 2
 
-@description('CPU cores per container (whole cores; Bicep has no float param type).')
-param cpuCores int = 1
+@description('CPU per container (string; live apps use 0.25).')
+param cpu string = '0.25'
 
-@description('Memory per container (e.g. 1Gi).')
-param memory string = '1Gi'
+@description('Memory per container (live apps use 0.5Gi).')
+param memory string = '0.5Gi'
 
 @description('Event Grid topic endpoint URL (set once P-7.4 creates the topic).')
 param eventGridTopicEndpoint string = ''
-
-@description('Blob container for document uploads.')
-param blobContainer string = 'ppls-docs'
-
-@description('Notification provider for engagement-svc: acs | android_gateway.')
-param notificationProvider string = 'acs'
 
 @description('Expected JWT audience claim.')
 param jwtAudience string = 'ppls-care'
@@ -80,95 +50,35 @@ param jwtAudience string = 'ppls-care'
 @description('Comma-separated list of allowed CORS origins.')
 param corsOrigins string = '*'
 
-@description('Redis URL for the idempotency store. Empty = in-process store.')
-param redisUrl string = ''
+@description('ACR password for registry pull (secret).')
+@secure()
+param acrPassword string = ''
+
+@description('Event Grid topic access key (secret).')
+@secure()
+param eventGridTopicKey string = ''
+
+@description('Blob Storage connection string (secret).')
+@secure()
+param blobConnectionString string = ''
+
+@description('Admissions-svc database URL (secret).')
+@secure()
+param admissionsDatabaseUrl string = ''
+
+@description('Billing-svc database URL (secret).')
+@secure()
+param billingDatabaseUrl string = ''
+
+@description('Engagement-svc database URL (secret).')
+@secure()
+param engagementDatabaseUrl string = ''
 
 var environmentName = '${deploymentName}-cae'
 
-// Key Vault references shared by all three apps (topic key + blob connection
-// string). Environment/app secret name == Key Vault secret name (1:1).
-var sharedKvSecretRefs = [
-  {
-    name: '${deploymentName}-eventgrid-topic-key'
-    secretRef: { name: '${deploymentName}-eventgrid-topic-key' }
-  }
-  {
-    name: '${deploymentName}-blob-connection-string'
-    secretRef: { name: '${deploymentName}-blob-connection-string' }
-  }
-]
-
-// Per-app Key Vault references: the app's own DSN secret + the shared ones.
-var admissionsKvSecretRefs = union(
-  [
-    {
-      name: '${deploymentName}-admissions-dsn'
-      secretRef: { name: '${deploymentName}-admissions-dsn' }
-    }
-  ],
-  sharedKvSecretRefs
-)
-
-var billingKvSecretRefs = union(
-  [
-    {
-      name: '${deploymentName}-billing-dsn'
-      secretRef: { name: '${deploymentName}-billing-dsn' }
-    }
-  ],
-  sharedKvSecretRefs
-)
-
-var engagementKvSecretRefs = union(
-  [
-    {
-      name: '${deploymentName}-engagement-dsn'
-      secretRef: { name: '${deploymentName}-engagement-dsn' }
-    }
-  ],
-  sharedKvSecretRefs
-)
-
-var admissionsImage = acrServer == '' ? 'ppls-admissions:${imageTag}' : '${acrServer}/ppls-admissions:${imageTag}'
-var billingImage = acrServer == '' ? 'ppls-billing:${imageTag}' : '${acrServer}/ppls-billing:${imageTag}'
-var engagementImage = acrServer == '' ? 'ppls-engagement:${imageTag}' : '${acrServer}/ppls-engagement:${imageTag}'
-
-// Shared (non-secret) env for all three services — mirrors
-// shared/ppls_core/config.Settings. DATABASE_URL is added per app below.
-var commonEnv = [
-  {
-    name: 'EVENTGRID_TOPIC_ENDPOINT'
-    value: eventGridTopicEndpoint
-  }
-  {
-    name: 'EVENTGRID_TOPIC_KEY'
-    valueFrom: { secretRef: '${deploymentName}-eventgrid-topic-key' }
-  }
-  {
-    name: 'BLOB_CONNECTION_STRING'
-    valueFrom: { secretRef: '${deploymentName}-blob-connection-string' }
-  }
-  {
-    name: 'BLOB_CONTAINER'
-    value: blobContainer
-  }
-  {
-    name: 'NOTIFICATION_PROVIDER'
-    value: notificationProvider
-  }
-  {
-    name: 'JWT_AUDIENCE'
-    value: jwtAudience
-  }
-  {
-    name: 'CORS_ORIGINS'
-    value: corsOrigins
-  }
-  {
-    name: 'REDIS_URL'
-    value: redisUrl
-  }
-]
+var admissionsImage = acrServer == '' ? '${appNamePrefix}-admissions:${imageTag}' : '${acrServer}/${appNamePrefix}-admissions:${imageTag}'
+var billingImage = acrServer == '' ? '${appNamePrefix}-billing:${imageTag}' : '${acrServer}/${appNamePrefix}-billing:${imageTag}'
+var engagementImage = acrServer == '' ? '${appNamePrefix}-engagement:${imageTag}' : '${acrServer}/${appNamePrefix}-engagement:${imageTag}'
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: environmentName
@@ -177,35 +87,44 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 resource admissionsApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
-  name: '${deploymentName}-admissions'
+  name: '${appNamePrefix}-admissions'
   parent: environment
   location: location
   properties: {
     configuration: {
       ingress: {
-        internal: true
+        external: true
         targetPort: 8000
       }
-      // Key Vault references (see header contract); consumed below via
-      // valueFrom.secretRef.
-      secrets: admissionsKvSecretRefs
+      registries: acrServer == '' ? [] : [
+        {
+          server: acrServer
+          username: split(acrServer, '.')[0]
+          passwordSecretRef: '${appNamePrefix}-admissions-acr'
+        }
+      ]
+      secrets: acrServer == '' ? [] : [
+        {
+          name: '${appNamePrefix}-admissions-acr'
+          value: acrPassword
+        }
+      ]
     }
     template: {
       containers: [
         {
-          name: 'admissions'
+          name: '${appNamePrefix}-admissions'
           image: admissionsImage
-          env: union(
-            [
-              {
-                name: 'DATABASE_URL'
-                valueFrom: { secretRef: '${deploymentName}-admissions-dsn' }
-              }
-            ],
-            commonEnv
-          )
+          env: [
+            { name: 'DATABASE_URL', value: admissionsDatabaseUrl }
+            { name: 'EVENTGRID_TOPIC_ENDPOINT', value: eventGridTopicEndpoint }
+            { name: 'EVENTGRID_TOPIC_KEY', value: eventGridTopicKey }
+            { name: 'BLOB_CONNECTION_STRING', value: blobConnectionString }
+            { name: 'JWT_AUDIENCE', value: jwtAudience }
+            { name: 'CORS_ORIGINS', value: corsOrigins }
+          ]
           resources: {
-            cpu: cpuCores
+            cpu: cpu
             memory: memory
           }
         }
@@ -219,33 +138,44 @@ resource admissionsApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-
 }
 
 resource billingApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
-  name: '${deploymentName}-billing'
+  name: '${appNamePrefix}-billing'
   parent: environment
   location: location
   properties: {
     configuration: {
       ingress: {
-        internal: true
+        external: true
         targetPort: 8000
       }
-      secrets: billingKvSecretRefs
+      registries: acrServer == '' ? [] : [
+        {
+          server: acrServer
+          username: split(acrServer, '.')[0]
+          passwordSecretRef: '${appNamePrefix}-billing-acr'
+        }
+      ]
+      secrets: acrServer == '' ? [] : [
+        {
+          name: '${appNamePrefix}-billing-acr'
+          value: acrPassword
+        }
+      ]
     }
     template: {
       containers: [
         {
-          name: 'billing'
+          name: '${appNamePrefix}-billing'
           image: billingImage
-          env: union(
-            [
-              {
-                name: 'DATABASE_URL'
-                valueFrom: { secretRef: '${deploymentName}-billing-dsn' }
-              }
-            ],
-            commonEnv
-          )
+          env: [
+            { name: 'DATABASE_URL', value: billingDatabaseUrl }
+            { name: 'EVENTGRID_TOPIC_ENDPOINT', value: eventGridTopicEndpoint }
+            { name: 'EVENTGRID_TOPIC_KEY', value: eventGridTopicKey }
+            { name: 'BLOB_CONNECTION_STRING', value: blobConnectionString }
+            { name: 'JWT_AUDIENCE', value: jwtAudience }
+            { name: 'CORS_ORIGINS', value: corsOrigins }
+          ]
           resources: {
-            cpu: cpuCores
+            cpu: cpu
             memory: memory
           }
         }
@@ -259,33 +189,44 @@ resource billingApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01'
 }
 
 resource engagementApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
-  name: '${deploymentName}-engagement'
+  name: '${appNamePrefix}-engagement'
   parent: environment
   location: location
   properties: {
     configuration: {
       ingress: {
-        internal: true
+        external: true
         targetPort: 8000
       }
-      secrets: engagementKvSecretRefs
+      registries: acrServer == '' ? [] : [
+        {
+          server: acrServer
+          username: split(acrServer, '.')[0]
+          passwordSecretRef: '${appNamePrefix}-engagement-acr'
+        }
+      ]
+      secrets: acrServer == '' ? [] : [
+        {
+          name: '${appNamePrefix}-engagement-acr'
+          value: acrPassword
+        }
+      ]
     }
     template: {
       containers: [
         {
-          name: 'engagement'
+          name: '${appNamePrefix}-engagement'
           image: engagementImage
-          env: union(
-            [
-              {
-                name: 'DATABASE_URL'
-                valueFrom: { secretRef: '${deploymentName}-engagement-dsn' }
-              }
-            ],
-            commonEnv
-          )
+          env: [
+            { name: 'DATABASE_URL', value: engagementDatabaseUrl }
+            { name: 'EVENTGRID_TOPIC_ENDPOINT', value: eventGridTopicEndpoint }
+            { name: 'EVENTGRID_TOPIC_KEY', value: eventGridTopicKey }
+            { name: 'BLOB_CONNECTION_STRING', value: blobConnectionString }
+            { name: 'JWT_AUDIENCE', value: jwtAudience }
+            { name: 'CORS_ORIGINS', value: corsOrigins }
+          ]
           resources: {
-            cpu: cpuCores
+            cpu: cpu
             memory: memory
           }
         }
@@ -305,4 +246,6 @@ output appNames array = [
   billingApp.name
   engagementApp.name
 ]
-output internalEndpointPattern string = '<app>.${environmentName}.internal'
+output admissionsFqdn string = admissionsApp.properties.configuration.ingress.fqdn
+output billingFqdn string = billingApp.properties.configuration.ingress.fqdn
+output engagementFqdn string = engagementApp.properties.configuration.ingress.fqdn

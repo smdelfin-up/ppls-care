@@ -31,7 +31,14 @@ permissions:
 #   - The GitHub Actions OIDC federated identity (the app registration's
 #     `oidc` user-assigned identity) granted Contributor on the resource group
 #     (to create the VNet / subnets / etc.) and AcrPush on the ACR.
-#   - A GitHub Actions secret PG_ADMIN_PASSWORD for the PostgreSQL admin.
+#   - GitHub Actions secrets (inline env for the live ppls-* Container Apps):
+#       PG_ADMIN_PASSWORD          PostgreSQL admin password
+#       ACR_PASSWORD               ACR password for registry pull
+#       EVENTGRID_TOPIC_KEY        Event Grid topic access key
+#       BLOB_CONNECTION_STRING     Blob Storage connection string
+#       ADMISSIONS_DATABASE_URL    admissions-svc async DSN
+#       BILLING_DATABASE_URL       billing-svc async DSN
+#       ENGAGEMENT_DATABASE_URL    engagement-svc async DSN
 jobs:
   deploy:
     name: Build images + deploy infra
@@ -89,4 +96,10 @@ jobs:
             --parameters @infra/params/cd.parameters.json \
             --parameters "acrServer=${ACR_NAME}.azurecr.io" \
             --parameters "imageTag=${GITHUB_SHA}" \
-            --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}"
+            --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}" \
+            --parameters "acrPassword=${{ secrets.ACR_PASSWORD }}" \
+            --parameters "eventGridTopicKey=${{ secrets.EVENTGRID_TOPIC_KEY }}" \
+            --parameters "blobConnectionString=${{ secrets.BLOB_CONNECTION_STRING }}" \
+            --parameters "admissionsDatabaseUrl=${{ secrets.ADMISSIONS_DATABASE_URL }}" \
+            --parameters "billingDatabaseUrl=${{ secrets.BILLING_DATABASE_URL }}" \
+            --parameters "engagementDatabaseUrl=${{ secrets.ENGAGEMENT_DATABASE_URL }}"
