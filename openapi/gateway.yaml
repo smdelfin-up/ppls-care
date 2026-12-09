@@ -225,6 +225,46 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/billing/cashflow:
+    get:
+      tags:
+      - cashflow
+      operationId: getCashFlow
+      summary: Net cash-flow report (QA-06)
+      description: 'Aggregates verified collections (`billing.payments`, `paid_at`
+        in window) minus expenses (`billing.expenses`, `expense_date` in window)
+        over the inclusive `[from, to]` date window. `cashflow` may be negative.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: Window start (inclusive, ISO date).
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: Window end (inclusive, ISO date).
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Aggregated cash flow for the window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashFlow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/billing/ledgers/{studentId}:
     get:
       tags:
@@ -716,6 +756,37 @@ components:
           type: string
           format: date-time
           description: Expiry (~5 minutes from issuance).
+    CashFlow:
+      type: object
+      required:
+      - from_date
+      - to_date
+      - collections
+      - expenses
+      - cashflow
+      properties:
+        from_date:
+          type: string
+          format: date
+          description: Window start (inclusive).
+        to_date:
+          type: string
+          format: date
+          description: Window end (inclusive).
+        collections:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          description: Sum of verified payments (`paid_at` in window).
+        expenses:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          description: Sum of expenses (`expense_date` in window).
+        cashflow:
+          type: number
+          multipleOf: 0.01
+          description: collections − expenses (may be negative).
     LedgerStatus:
       type: string
       enum:
