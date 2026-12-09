@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeJwt, mintAccountToken, remintWithRole } from '../AuthContext';
+import { decodeJwt, mintAccountToken, mintDevToken, remintWithRole } from '../AuthContext';
 import { findAccount, TEST_ACCOUNTS } from '../testAccounts';
 
 describe('findAccount', () => {
@@ -72,5 +72,26 @@ describe('remintWithRole', () => {
     expect(claims?.oid).toBe('dev-user');
     expect(claims?.guardian_ref_id).toBe('00000000-0000-4000-8000-000000000001');
     expect(claims?.student_level).toBe('Kinder 1');
+  });
+});
+describe('dev token signature segment', () => {
+  // Regression: PyJWT >= 2.15 (as deployed) rejects a malformed signature
+  // segment even with verify_signature=False — "Invalid crypto padding" ->
+  // 401 -> AuthContext clears the session right after sign-in. The segment
+  // must be well-formed base64url of the HS256 digest size: 32 bytes = 43
+  // characters.
+  it('emits a well-formed 32-byte base64url signature segment', () => {
+    const account = findAccount('principal', 'PPLS2026');
+    const tokens = [
+      mintDevToken('principal'),
+      mintAccountToken(account!),
+      remintWithRole(mintAccountToken(account!), 'teacher'),
+    ];
+    for (const token of tokens) {
+      const sig = token.split('.')[2];
+      expect(sig).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const padded = sig.replace(/-/g, '+').replace(/_/g, '/').padEnd(44, '=');
+      expect(atob(padded)).toHaveLength(32);
+    }
   });
 });

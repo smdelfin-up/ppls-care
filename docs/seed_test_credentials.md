@@ -59,7 +59,7 @@ JWT with `verify_signature: False` and check only two things
 |---|---|
 | `aud` | must equal `JWT_AUDIENCE` = **`ppls-care`** |
 | `exp` | must be in the future |
-| signature | **ignored** (the segment is a placeholder, e.g. `devsig`) |
+| signature | **ignored** — but the segment must be well-formed base64url of the HS256 digest size (43 chars = 32 bytes); PyJWT >= 2.15 rejects malformed segments (e.g. the old `devsig`) with "Invalid crypto padding" even under `verify_signature: False` |
 
 So any token with the right `aud`, a future `exp`, and a `roles` array is accepted.
 
@@ -116,8 +116,9 @@ Feedback / Announcements need. For curl/Postman or kiosk setups, use
     -GuardianRefId 00000000-0000-4000-8000-000000000002 -StudentLevel 'Kinder 2' -Hours 24
 ```
 
-The script prints a single-line JWT (`header.payload.devsig`). Copy it and inject it
-(§6). It is **not** signature-verified, so the `devsig` segment is fine.
+The script prints a single-line JWT (`header.payload.<43-char placeholder>`). Copy it and
+inject it (§6). It is **not** signature-verified, but the placeholder segment must stay
+well-formed base64url (32 bytes) — PyJWT >= 2.15 rejects malformed segments with a 401.
 
 ---
 

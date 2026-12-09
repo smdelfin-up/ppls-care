@@ -74,6 +74,18 @@ export function userFromToken(token: string | null): AuthUser | null {
   return { userId, roles, name, exp };
 }
 
+/**
+ * Deterministic placeholder signature segment for dev-minted JWTs.
+ *
+ * The services decode dev tokens with `verify_signature: False`, but PyJWT
+ * (>= 2.15, as deployed) still rejects a *malformed* signature segment — the
+ * old literal `.dev` / `.devsig` placeholders failed with "Invalid crypto
+ * padding" (401), which cleared the session immediately after sign-in. The
+ * segment must be well-formed base64url of the HS256 digest size: 32 bytes
+ * = 43 characters. The signature itself is never verified (dev flow).
+ */
+const DEV_SIGNATURE_SEGMENT = 'A'.repeat(43);
+
 /** Mint an unsigned dev JWT carrying a single role (dev sign-in only). */
 export function mintDevToken(role: Role, userId = 'dev-user'): string {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -86,7 +98,7 @@ export function mintDevToken(role: Role, userId = 'dev-user'): string {
       exp: Math.floor(Date.now() / 1000) + 3600,
     }),
   );
-  return `${header}.${payload}.dev`;
+  return `${header}.${payload}.${DEV_SIGNATURE_SEGMENT}`;
 }
 
 /**
@@ -105,7 +117,7 @@ export function mintAccountToken(account: TestAccount): string {
   };
   if (account.guardianRefId) payload.guardian_ref_id = account.guardianRefId;
   if (account.studentLevel) payload.student_level = account.studentLevel;
-  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.dev`;
+  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.${DEV_SIGNATURE_SEGMENT}`;
 }
 
 /**
@@ -130,7 +142,7 @@ export function remintWithRole(currentToken: string | null, role: Role): string 
   if (claims && typeof claims.student_level === 'string') {
     payload.student_level = claims.student_level;
   }
-  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.dev`;
+  return `${header}.${base64UrlEncode(JSON.stringify(payload))}.${DEV_SIGNATURE_SEGMENT}`;
 }
 
 interface AuthContextValue {

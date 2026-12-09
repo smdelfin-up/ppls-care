@@ -8,7 +8,10 @@
     This script emits a token with the given role plus optional parent claims:
       * guardian_ref_id -> required by POST /v1/engagement/feedback
       * student_level   -> required by GET  /v1/engagement/announcements (parent scoping)
-    The signature segment is a placeholder ('devsig') and is never verified.
+    The signature segment is a well-formed 43-char base64url placeholder (32
+    bytes, the HS256 digest size) and is never verified. PyJWT >= 2.15 rejects
+    malformed segments (e.g. the old 'devsig') with "Invalid crypto padding"
+    even when verify_signature=False, so the placeholder must stay well-formed.
     exp defaults to +8h so a minted token stays valid through a test session.
 
     The frontend's built-in DevSignIn / role switcher (mintDevToken) only carries
@@ -63,5 +66,5 @@ if ($GuardianRefId) { $payload += ',"guardian_ref_id":"' + $GuardianRefId + '"' 
 if ($StudentLevel)  { $payload += ',"student_level":"'  + $StudentLevel  + '"' }
 $payload += '}'
 
-$token = $header + '.' + (B64U $payload) + '.devsig'
+$token = $header + '.' + (B64U $payload) + '.' + ('A' * 43)
 Write-Output $token
