@@ -386,7 +386,7 @@ def chain(_mock_eventgrid):
 
     # 4. Forward StudentEnrolled to the billing consumer -> ledger created.
     enrolled_event = _wait_for_event(
-        lambda e: e.get("type") == "admissions.student.enrolled"
+        lambda e: (e.get("type") or e.get("eventType")) == "admissions.student.enrolled"
         and e.get("data", {}).get("student_id") == str(student_id)
     )
     r = _post(_BILLING, "/v1/billing/events", [enrolled_event])
@@ -417,7 +417,7 @@ def chain(_mock_eventgrid):
     assert r.status_code == 200, r.text
     verify_resp = r.json()
     verified_event = _wait_for_event(
-        lambda e: e.get("type") == "billing.payment.verified"
+        lambda e: (e.get("type") or e.get("eventType")) == "billing.payment.verified"
         and e.get("data", {}).get("payment_id") == str(payment_id)
     )
     verified_event_id = uuid.UUID(verified_event["id"])
@@ -484,7 +484,7 @@ def test_student_enrolled_event_emitted(chain: dict) -> None:
     """QA-10: the StudentEnrolled event carries the full enrollment payload."""
     event = chain["enrolled_event"]
     student = chain["student"]
-    assert event["type"] == "admissions.student.enrolled"
+    assert (event.get("type") or event.get("eventType")) == "admissions.student.enrolled"
     assert event["subject"] == f"/admissions/students/{student['student_id']}"
     data = event["data"]
     assert data["student_id"] == student["student_id"]
@@ -526,7 +526,7 @@ def test_verify_decrements_balance(chain: dict) -> None:
 def test_payment_verified_event_emitted(chain: dict) -> None:
     """QA-10: verify emits PaymentVerified with the post-verify balance."""
     event = chain["verified_event"]
-    assert event["type"] == "billing.payment.verified"
+    assert (event.get("type") or event.get("eventType")) == "billing.payment.verified"
     data = event["data"]
     assert data["payment_id"] == str(chain["payment_id"])
     assert data["student_ref_id"] == str(chain["student_id"])

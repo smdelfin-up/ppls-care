@@ -13,10 +13,14 @@ Usage:
 """
 
 from __future__ import annotations
-import json, os, sys
+
+import json
+import os
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
+
 
 @dataclass
 class Gate:
@@ -59,7 +63,7 @@ def check_qa_tests(report, xml_path):
             t, fl, er = int(root.get("tests",0)), int(root.get("failures",0)), int(root.get("errors",0))
             if fl == 0 and er == 0: g.status, g.detail = "PASS", f"{t} tests, 0 failures, 0 errors"
             else: g.status, g.detail = "FAIL", f"{t} tests, {fl} failures, {er} errors"
-        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"
+        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"  # noqa: BLE001 — a gate must never crash the report
     report.gates.append(g)
 
 def check_zap(report, json_path):
@@ -80,7 +84,7 @@ def check_zap(report, json_path):
                     elif "critical" in r or "serious" in r: critical += 1
             if high==0 and critical==0: g.status, g.detail = "PASS", "0 High, 0 Critical"
             else: g.status, g.detail = "FAIL", f"{high} High, {critical} Critical"
-        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"
+        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"  # noqa: BLE001 — a gate must never crash the report
     report.gates.append(g)
 
 def check_defects(report, json_path):
@@ -97,7 +101,7 @@ def check_defects(report, json_path):
             if s3>2: issues.append(f"{s3} S3 (max 2)")
             if issues: g.status, g.detail = "FAIL", "; ".join(issues)
             else: g.status, g.detail = "PASS", f"S1={s1}, S2={s2}, S3={s3}, S4={d.get('S4',0)} (deferred)"
-        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"
+        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"  # noqa: BLE001 — a gate must never crash the report
     report.gates.append(g)
 def check_performance(report, json_path):
     g = Gate(name="Performance", description="Cold-wake < 4s, p95 < 2s, zero 5xx")
@@ -113,7 +117,7 @@ def check_performance(report, json_path):
             if h5>0: issues.append(f"{h5} 5xx errors")
             if issues: g.status, g.detail = "FAIL", "; ".join(issues)
             else: g.status, g.detail = "PASS", f"cold-wake={cw:.1f}s, p95={p95:.2f}s, 5xx={h5}"
-        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"
+        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"  # noqa: BLE001 — a gate must never crash the report
     report.gates.append(g)
 
 def check_sus(report, json_path):
@@ -126,7 +130,7 @@ def check_sus(report, json_path):
             ms = d.get("mean_score", 0)
             if ms >= 75.0: g.status, g.detail = "PASS", f"mean SUS = {ms:.1f}"
             else: g.status, g.detail = "FAIL", f"mean SUS = {ms:.1f} (< 75.0)"
-        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"
+        except Exception as e: g.status, g.detail = "FAIL", f"Error: {e}"  # noqa: BLE001 — a gate must never crash the report
     report.gates.append(g)
 
 def build_report():

@@ -303,7 +303,7 @@ def main() -> None:
     # [9/10] Event Grid: exactly 3 events, correct decision/balance/status.
     events = list(_MockEventGridHandler.events)
     assert len(events) == 3, f"expected 3 events, got {len(events)}: {events}"
-    assert all(ev["type"] == "billing.payment.verified" for ev in events), events
+    assert all((ev.get("type") or ev.get("eventType")) == "billing.payment.verified" for ev in events), events
     by_subject = {ev["subject"]: ev for ev in events}
 
     ev_a = by_subject[str(pay_a_id)]

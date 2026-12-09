@@ -15,7 +15,7 @@ Release gate: mean SUS >= 75.0 across all 5 personas.
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 # The 10 standard SUS items (1-indexed).
 SUS_ITEMS: list[str] = [

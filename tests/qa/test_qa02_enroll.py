@@ -66,7 +66,7 @@ _CAPTURE_LOCK = threading.Lock()
 class _EGHandler(BaseHTTPRequestHandler):
     """Accepts the Event Grid topic POST (a single-event batch) and records it."""
 
-    def do_POST(self):  # noqa: N802 (http.server API)
+    def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         batch = json.loads(self.rfile.read(length))
         with _CAPTURE_LOCK:
@@ -196,7 +196,7 @@ def test_enroll_creates_active_student_and_emits_student_enrolled() -> None:
         ]
     assert events, "no StudentEnrolled event captured"
     event = events[-1]
-    assert event["type"] == "admissions.student.enrolled"
+    assert (event.get("type") or event.get("eventType")) == "admissions.student.enrolled"
     assert event["subject"] == f"/admissions/students/{student_id}"
     data = event["data"]
     assert data["student_id"] == str(student_id)

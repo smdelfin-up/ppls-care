@@ -45,7 +45,7 @@ import os
 import socket
 import threading
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -78,7 +78,7 @@ PAID = Decimal("2000.00")
 START_BALANCE = Decimal("8200.00")
 EXPECTED_BALANCE = Decimal("6200.00")
 # Pinned to noon UTC so paid_at is deterministic across any session timezone.
-PAID_AT = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+PAID_AT = datetime(2026, 1, 15, 12, 0, 0, tzinfo=UTC)
 
 
 
@@ -90,7 +90,7 @@ _CAPTURE_LOCK = threading.Lock()
 class _EGHandler(BaseHTTPRequestHandler):
     """Accepts the Event Grid topic POST (a single-event batch) and records it."""
 
-    def do_POST(self):  # noqa: N802 (http.server API)
+    def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         batch = json.loads(self.rfile.read(length))
         with _CAPTURE_LOCK:
@@ -132,7 +132,7 @@ def make_jwt(role: str, oid: str | None = None) -> str:
             "aud": JWT_AUDIENCE,
             "roles": [role],
             "oid": oid or str(uuid.uuid4()),
-            "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+            "exp": int(datetime.now(UTC).timestamp()) + 3600,
         },
         "qa05-test-signing-key",
         algorithm="HS256",
@@ -413,7 +413,7 @@ def test_verify_emits_payment_verified_event(payment: dict) -> None:
         ]
     assert events, "no billing.payment.verified event captured"
     event = events[-1]
-    assert event["type"] == "billing.payment.verified"
+    assert (event.get("type") or event.get("eventType")) == "billing.payment.verified"
     assert event["subject"] == str(payment["payment_id"])
     data = event["data"]
     assert data["payment_id"] == str(payment["payment_id"])

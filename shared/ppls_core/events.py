@@ -26,14 +26,20 @@ class EventGridPublisher:
         self._client = httpx.AsyncClient(timeout=10.0)
 
     async def publish(self, topic: str, subject: str, data: dict[str, Any]) -> None:
-        """Publish one event of type ``topic`` for ``subject`` with payload ``data``."""
+        """Publish one event of type ``topic`` for ``subject`` with payload ``data``.
+
+        Wire format is the EventGridEvent schema (``eventType``/``eventTime``/
+        ``dataVersion``): the live topic ``ppls-care-events`` is configured with
+        that schema and rejects CloudEvent-shaped bodies (``source``/``type``/
+        ``time``) with 400 "unexpected property 'source'". Consumers read
+        ``type`` or ``eventType`` so both shapes dispatch.
+        """
         event = {
             "id": str(uuid.uuid4()),
-            "source": subject,
-            "type": topic,
+            "eventType": topic,
+            "eventTime": datetime.now(UTC).isoformat(),
+            "dataVersion": "2.0",
             "subject": subject,
-            "datacontenttype": "application/json",
-            "time": datetime.now(UTC).isoformat(),
             "data": data,
         }
         resp = await self._client.post(

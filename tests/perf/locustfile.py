@@ -32,9 +32,8 @@ from __future__ import annotations
 import os
 import time
 import uuid
-from typing import Optional
 
-from locust import FastHttpUser, task, events, between
+from locust import FastHttpUser, between, events, task
 
 # ---------------------------------------------------------------------------
 # Configuration (env-var driven, with sensible defaults for local CI)
@@ -52,7 +51,7 @@ SKIP_COLD_WAKE = os.environ.get("PPLS_PERF_SKIP_COLD", "") == "1"
 # ---------------------------------------------------------------------------
 # Runtime state (module-level, shared across user instances)
 # ---------------------------------------------------------------------------
-_first_request_time: Optional[float] = None
+_first_request_time: float | None = None
 _first_request_done: bool = False
 _http_5xx_count: int = 0
 _PROCESS_START = time.monotonic()
@@ -191,5 +190,5 @@ def _assert_performance_thresholds(environment, **kwargs) -> None:
         if not SKIP_COLD_WAKE:
             print(f"  ✓ Cold wake < {COLD_WAKE_THRESHOLD_S}s")
         print(f"  ✓ Warm p95 < {P95_THRESHOLD_S}s")
-        print(f"  ✓ Zero HTTP 5xx")
+        print("  ✓ Zero HTTP 5xx")
         print(f"{'=' * 60}\n")

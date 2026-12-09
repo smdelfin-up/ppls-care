@@ -38,7 +38,7 @@ import asyncio
 import os
 import socket
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from urllib.parse import urlparse
 
@@ -68,7 +68,7 @@ PAID = Decimal("2000.00")
 BALANCE = Decimal("8200.00")
 # Pinned to noon UTC so the Paid installment's due_date is deterministic across
 # any session timezone (a UTC-midnight value could shift a day in far TZs).
-PAID_AT = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+PAID_AT = datetime(2026, 1, 15, 12, 0, 0, tzinfo=UTC)
 
 
 def make_jwt(role: str, oid: str | None = None) -> str:
@@ -85,7 +85,7 @@ def make_jwt(role: str, oid: str | None = None) -> str:
             "aud": JWT_AUDIENCE,
             "roles": [role],
             "oid": oid or str(uuid.uuid4()),
-            "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+            "exp": int(datetime.now(UTC).timestamp()) + 3600,
         },
         "qa04-test-signing-key",
         algorithm="HS256",

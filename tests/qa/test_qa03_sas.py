@@ -27,7 +27,7 @@ import asyncio
 import os
 import socket
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 import jwt
@@ -58,7 +58,7 @@ def make_jwt(role: str) -> str:
             "aud": JWT_AUDIENCE,
             "roles": [role],
             "oid": str(uuid.uuid4()),
-            "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+            "exp": int(datetime.now(UTC).timestamp()) + 3600,
         },
         "qa03-test-signing-key",
         algorithm="HS256",
@@ -262,12 +262,12 @@ def test_download_returns_read_only_sas_url(document_id: uuid.UUID) -> None:
     assert "d" not in sp
 
     # expiry ~1 hour in the future (se param)
-    se = datetime.fromisoformat(q["se"][0].replace("Z", "+00:00"))
-    delta = (se - datetime.now(timezone.utc)).total_seconds()
+    se = datetime.fromisoformat(q["se"][0])  # py3.11+ parses the trailing Z
+    delta = (se - datetime.now(UTC)).total_seconds()
     assert 2700 < delta <= 3660
 
     # expires_at in the body agrees (~1h in the future)
-    exp = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00"))
-    exp_delta = (exp - datetime.now(timezone.utc)).total_seconds()
+    exp = datetime.fromisoformat(data["expires_at"])  # py3.11+ parses the trailing Z
+    exp_delta = (exp - datetime.now(UTC)).total_seconds()
     assert 2700 < exp_delta <= 3660
 

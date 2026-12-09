@@ -297,7 +297,7 @@ def main() -> None:
         # [4/10] deliver the captured event to the consumer webhook
         ev_a = next(
             ev for ev in _MockEventGridHandler.events
-            if ev["type"] == "billing.payment.verified"
+            if (ev.get("type") or ev.get("eventType")) == "billing.payment.verified"
             and ev["subject"] == str(pay_a_id)
         )
         r = client.post("/v1/billing/events", json=[ev_a])
@@ -368,7 +368,7 @@ def main() -> None:
         assert Decimal(str(r.json()["balance"])) == Decimal("7700.00"), r.text
         ev_b = next(
             ev for ev in _MockEventGridHandler.events
-            if ev["type"] == "billing.payment.verified"
+            if (ev.get("type") or ev.get("eventType")) == "billing.payment.verified"
             and ev["subject"] == str(pay_b_id)
         )
         r = client.post("/v1/billing/events", json=[ev_b])

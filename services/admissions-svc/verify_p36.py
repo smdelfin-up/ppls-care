@@ -171,7 +171,7 @@ assert captured_events, "no StudentEnrolled event captured"
 batch = captured_events[0]
 assert isinstance(batch, list) and len(batch) == 1, batch
 event = batch[0]
-assert event["type"] == "admissions.student.enrolled", event
+assert (event.get("type") or event.get("eventType")) == "admissions.student.enrolled", event
 assert event["subject"] == f"/admissions/students/{student['student_id']}", event
 assert event["data"]["student_id"] == student["student_id"], event
 assert event["data"]["lead_id"] == lead_id, event
