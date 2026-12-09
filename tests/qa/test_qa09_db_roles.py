@@ -153,7 +153,7 @@ def test_role_can_write_own_schema(role_env):
 def test_role_cannot_read_foreign_schemas(role_env):
     role, dsn = role_env
     own = ROLES[role][0]
-    foreign = [schema for schema in ROLES if schema != own]
+    foreign = [schema for schema in OWN_PROBES if schema != own]
 
     async def _go():
         conn = await asyncpg.connect(dsn)
@@ -171,7 +171,7 @@ def test_role_cannot_read_foreign_schemas(role_env):
 def test_role_cannot_write_foreign_schemas(role_env):
     role, dsn = role_env
     own = ROLES[role][0]
-    foreign = [schema for schema in ROLES if schema != own]
+    foreign = [schema for schema in OWN_PROBES if schema != own]
 
     async def _go():
         conn = await asyncpg.connect(dsn)

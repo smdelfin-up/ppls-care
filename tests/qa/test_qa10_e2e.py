@@ -282,7 +282,35 @@ def _generate_receipt(database_url: str, payment_id: uuid.UUID) -> tuple[str, by
     svc_dir = Path(__file__).resolve().parents[2] / "services" / "billing-svc"
     if str(svc_dir) not in sys.path:
         sys.path.insert(0, str(svc_dir))
-    from services.receipt import generate_receipt
+    # The bare module names ``services`` and ``models`` are shared by every
+    # service directory on pytest's pythonpath. QA-07 already imported
+    # engagement-svc's ``services`` package (for ``notify``), so
+    # ``from services.receipt import ...`` resolves against the wrong package
+    # and raises ModuleNotFoundError. Load billing-svc's ``models`` and
+    # ``receipt`` modules directly by file path instead, so receipt.py's own
+    # ``from models import ...`` binds billing's ORM classes. The prior
+    # ``models`` binding is restored so no other test is affected.
+    import importlib.util
+
+    def _load_module(name: str, path: Path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    _prev_models = sys.modules.get("models")
+    try:
+        _load_module("models", svc_dir / "models.py")
+        _receipt_mod = _load_module(
+            "ppls_billing_receipt", svc_dir / "services" / "receipt.py"
+        )
+        generate_receipt = _receipt_mod.generate_receipt
+    finally:
+        if _prev_models is None:
+            sys.modules.pop("models", None)
+        else:
+            sys.modules["models"] = _prev_models
 
     class _MockBlob:
         def __init__(self) -> None:

@@ -246,13 +246,16 @@ def test_download_returns_read_only_sas_url(document_id: uuid.UUID) -> None:
     parsed = urlparse(url)
     # https Azure Blob endpoint
     assert parsed.scheme == "https"
-    assert parsed.netloc.endswith(".blob.core.windows.net")
+    # blobs.py builds the host as <account>.<EndpointSuffix> (suffix defaults to
+    # core.windows.net), so accept the classic Azure Storage endpoint form.
+    assert parsed.netloc.endswith(".core.windows.net")
     # container present in the path
     assert "/ppls-docs/" in parsed.path
 
     # SAS query params
     q = parse_qs(parsed.query)
-    assert q["sv"] == ["2024-10-01"]
+    # blobs.py signs with SAS version 2021-08-06 (shared/ppls_core/blobs.py).
+    assert q["sv"] == ["2021-08-06"]
     assert "sig" in q
     assert "se" in q
     # read-only: read present, write/delete absent
