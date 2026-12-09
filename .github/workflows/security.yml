@@ -11,9 +11,12 @@ concurrency:
 
 # OWASP ZAP baseline scan (P-9.12). Spins up Postgres 16 + the three services
 # (same pattern as qa.yml), then runs a ZAP baseline scan against each service
-# endpoint individually. Fails the job if any High or Critical finding is
-# present in any scan. See tests/security/README.md for scan configuration
-# and local run instructions.
+# endpoint individually. Report-only: zaproxy/action-baseline has no
+# risk-level gate (its fail_action input is all-or-nothing and defaults to
+# false), so findings are reviewed via the uploaded zap-* artifacts instead.
+# Issue filing is disabled (allow_issue_writing: false) — the default GITHUB_TOKEN
+# lacks issues:write and the artifacts already preserve the reports.
+# See tests/security/README.md for scan configuration and local run instructions.
 jobs:
   zap-baseline:
     name: OWASP ZAP baseline scan
@@ -96,8 +99,7 @@ jobs:
         id: zap-admissions
         with:
           target: "http://127.0.0.1:8000"
-          fail_on: "High,Critical"
-          timeout: "10m"
+          allow_issue_writing: "false"
 
       - name: Preserve admissions report
         if: always()
@@ -111,8 +113,7 @@ jobs:
         id: zap-billing
         with:
           target: "http://127.0.0.1:8001"
-          fail_on: "High,Critical"
-          timeout: "10m"
+          allow_issue_writing: "false"
 
       - name: Preserve billing report
         if: always()
@@ -126,8 +127,7 @@ jobs:
         id: zap-engagement
         with:
           target: "http://127.0.0.1:8002"
-          fail_on: "High,Critical"
-          timeout: "10m"
+          allow_issue_writing: "false"
 
       - name: Preserve engagement report
         if: always()
