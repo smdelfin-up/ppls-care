@@ -10,7 +10,7 @@ from datetime import date, datetime
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class LeadStatus(str, Enum):
@@ -102,9 +102,14 @@ class LeadOut(BaseModel):
 
 
 class StatusUpdate(BaseModel):
-    """POST /v1/admissions/leads/{leadId}/status request body."""
+    """POST/PATCH /v1/admissions/leads/{leadId}/status request body.
 
-    status: str
+    The contract (openapi/admissions.yaml) names the field ``lead_status``;
+    ``status`` is accepted as a legacy alias (P-3.5 originally shipped POST
+    with ``status`` and the QA scripts still use it).
+    """
+
+    status: str = Field(validation_alias=AliasChoices("lead_status", "status"))
 
 
 class GuardianIn(BaseModel):

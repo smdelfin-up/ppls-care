@@ -79,7 +79,9 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint("POST", "/v1/admissions/inquiries", "admissions", (), "inquiries"),
     Endpoint(
         "GET", "/v1/admissions/leads", "admissions",
-        ("principal", "admin_finance"), "leads_list",
+        # openapi/admissions.yaml x-roles for listLeads includes Teacher
+        # (read-only lead pipeline + Teacher dashboard).
+        ("principal", "admin_finance", "teacher"), "leads_list",
     ),
     Endpoint(
         "GET", "/v1/admissions/leads/{lead_id}", "admissions",

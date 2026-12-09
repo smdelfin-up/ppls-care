@@ -1,8 +1,12 @@
 """Admissions leads endpoints (P-0.5).
 
-Internal endpoints, gated by JWT + RBAC (Admissions Officer / Admin). The
-public inquiry intake lives in :mod:`routers.inquiries`; these endpoints are
-for the Admissions Officer to manage leads and their documents.
+Internal endpoints, gated by JWT + RBAC. Per the OpenAPI contract
+(``openapi/admissions.yaml``) and the design RBAC matrix, ``GET`` on the lead
+list is readable by Principal/Admin, Admin/Finance, **and Teacher** (the
+Teacher dashboard and lead pipeline render a read-only view); every other
+route here (single-lead fetch, status change, document upload/download) stays
+Principal/Admin + Admin/Finance only. The public inquiry intake lives in
+:mod:`routers.inquiries`.
 """
 
 from __future__ import annotations
@@ -27,8 +31,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/v1/admissions/leads",
     tags=["Admissions Leads"],
-    dependencies=[Depends(get_current_user), Depends(require_role(Role.PRINCIPAL, Role.ADMIN_FINANCE))],
+    # Read access for the list endpoint is staff-wide (Teacher included, per
+    # the contract's x-roles); write/sensitive routes add their own
+    # staff-only guard below.
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_role(Role.PRINCIPAL, Role.ADMIN_FINANCE, Role.TEACHER)),
+    ],
 )
+
+# Routes that mutate data or expose documents stay Principal/Admin +
+# Admin/Finance only (Teacher is read-only on Admissions per the RBAC matrix).
+_STAFF_ONLY = [Depends(require_role(Role.PRINCIPAL, Role.ADMIN_FINANCE))]
 
 
 def _lead_dict(lead: InquiryLead) -> dict:
@@ -67,7 +81,7 @@ async def list_leads(
     return [LeadOut.model_validate(_lead_dict(l)).model_dump() for l in leads]
 
 
-@router.get("/{lead_id}")
+@router.get("/{lead_id}", dependencies=_STAFF_ONLY)
 async def get_lead(
     db: Annotated[AsyncSession, Depends(get_db)],
     lead_id: uuid.UUID,
@@ -79,7 +93,10 @@ async def get_lead(
     return LeadOut.model_validate(_lead_dict(lead)).model_dump()
 
 
-@router.post("/{lead_id}/status")
+# PATCH is the contract method (openapi/admissions.yaml transitionLeadStatus,
+# used by the frontend LeadPipeline); POST is kept as a legacy alias (P-3.5).
+@router.post("/{lead_id}/status", dependencies=_STAFF_ONLY)
+@router.patch("/{lead_id}/status", dependencies=_STAFF_ONLY)
 async def update_lead_status(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -93,15 +110,18 @@ async def update_lead_status(
     lead.lead_status = payload.status
     lead.updated_at = datetime.now(UTC)
     await db.commit()
+    # expire_on_commit drops the loaded state; reload so the full Lead can be
+    # returned (spec 200 -> Lead; LeadPipeline swaps the card in place).
+    await db.refresh(lead)
     await request.app.state.event_grid.publish(
         "admissions.lead.status.changed",
         f"/admissions/leads/{lead_id}",
         {"lead_id": str(lead_id), "status": payload.status},
     )
-    return {"lead_id": str(lead_id), "status": payload.status}
+    return LeadOut.model_validate(_lead_dict(lead)).model_dump()
 
 
-@router.post("/documents")
+@router.post("/documents", dependencies=_STAFF_ONLY)
 async def upload_document(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -145,7 +165,7 @@ async def upload_document(
     }
 
 
-@router.get("/documents/{document_id}/download")
+@router.get("/documents/{document_id}/download", dependencies=_STAFF_ONLY)
 async def download_document(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],

@@ -54,9 +54,10 @@ SERVICES = (
 # Schemathesis run would hit an undocumented status code (ST103). Excluded from
 # the live run so the contract test stays green while each deviation is tracked;
 # drop an entry once the endpoint lands (or the spec is corrected).
-#   - transitionLeadStatus: spec says PATCH /v1/admissions/leads/{id}/status,
-#     but the service implements POST (P-3.5); a PATCH returns 405.
-KNOWN_DEVIATION_OPS = ("transitionLeadStatus",)
+# (transitionLeadStatus landed: the service now accepts the contract's PATCH
+# with a lead_status body and returns the full Lead; POST is kept as a legacy
+# alias.)
+KNOWN_DEVIATION_OPS: tuple[str, ...] = ()
 
 REQUIRE_LIVE = os.environ.get("PPLS_CONTRACT_REQUIRE_LIVE") == "1"
 
