@@ -86,7 +86,7 @@ jobs:
           az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
             --template-file infra/main.bicep \
-            --parameters-file infra/params/cd.parameters.json \
+            --parameters @infra/params/cd.parameters.json \
             --parameters "acrServer=${ACR_NAME}.azurecr.io" \
             --parameters "imageTag=${GITHUB_SHA}" \
             --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}"
