@@ -40,6 +40,11 @@ jobs:
       JWT_AUDIENCE: ppls-care
       CORS_ORIGINS: http://localhost:5173
       PPLS_MOCK_EVENTGRID_PORT: "9000"
+      # 004_roles.sql reads these via \getenv (same pattern as qa.yml); dummy
+      # values are fine — the ZAP scan never logs in as a service role.
+      ADMISSIONS_SVC_PASSWORD: zap-admissions-svc-pw
+      BILLING_SVC_PASSWORD: zap-billing-svc-pw
+      ENGAGEMENT_SVC_PASSWORD: zap-engagement-svc-pw
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -98,7 +103,7 @@ jobs:
         if: always()
         run: |
           for f in zap_report.html zap_report.json; do
-            [ -f "$f" ] && mv "$f" "zap-admissions-${f#zap_}"
+            if [ -f "$f" ]; then mv "$f" "zap-admissions-${f#zap_}"; fi
           done
 
       - name: ZAP scan — billing-svc
@@ -113,7 +118,7 @@ jobs:
         if: always()
         run: |
           for f in zap_report.html zap_report.json; do
-            [ -f "$f" ] && mv "$f" "zap-billing-${f#zap_}"
+            if [ -f "$f" ]; then mv "$f" "zap-billing-${f#zap_}"; fi
           done
 
       - name: ZAP scan — engagement-svc
@@ -128,7 +133,7 @@ jobs:
         if: always()
         run: |
           for f in zap_report.html zap_report.json; do
-            [ -f "$f" ] && mv "$f" "zap-engagement-${f#zap_}"
+            if [ -f "$f" ]; then mv "$f" "zap-engagement-${f#zap_}"; fi
           done
 
       - name: Upload ZAP reports
