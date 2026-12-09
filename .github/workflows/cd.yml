@@ -9,6 +9,10 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+permissions:
+  id-token: write   # federated token for azure/login OIDC
+  contents: read    # actions/checkout
+
 # P-8.3 — CD: build + push images, deploy Bicep.
 #
 # Runs on push to main (and manual dispatch). Uses GitHub OIDC federation to
