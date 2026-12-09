@@ -8,7 +8,7 @@ This is a DB-level test (no HTTP service): it connects to Postgres directly
 as each LOGIN role created by ``infra/db/004_roles.sql``
 (``admissions_svc_role``, ``billing_svc_role``, ``engagement_svc_role``) and
 asserts that the role can read/write its own schema while any cross-schema
-access raises ``InsufficientPrivilege`` (SQLSTATE 42501,
+access raises ``InsufficientPrivilegeError`` (SQLSTATE 42501,
 "permission denied for schema ...").
 
 Requires a PG16 database seeded with the schema DDL (``infra/db/001..003``)
@@ -160,7 +160,7 @@ def test_role_cannot_read_foreign_schemas(role_env):
         try:
             for schema in foreign:
                 table = OWN_PROBES[schema]["table"]
-                with pytest.raises(asyncpg.InsufficientPrivilege):
+                with pytest.raises(asyncpg.InsufficientPrivilegeError):
                     await conn.fetch(f"SELECT * FROM {table} LIMIT 1")
         finally:
             await conn.close()
@@ -178,7 +178,7 @@ def test_role_cannot_write_foreign_schemas(role_env):
         try:
             for schema in foreign:
                 probe = OWN_PROBES[schema]
-                with pytest.raises(asyncpg.InsufficientPrivilege):
+                with pytest.raises(asyncpg.InsufficientPrivilegeError):
                     await conn.execute(probe["insert"], *probe["args"])
         finally:
             await conn.close()
