@@ -100,6 +100,7 @@ jobs:
         with:
           target: "http://127.0.0.1:8000"
           allow_issue_writing: "false"
+          artifact_name: "zap-admissions-scan"
 
       - name: Preserve admissions report
         if: always()
@@ -114,6 +115,7 @@ jobs:
         with:
           target: "http://127.0.0.1:8001"
           allow_issue_writing: "false"
+          artifact_name: "zap-billing-scan"
 
       - name: Preserve billing report
         if: always()
@@ -128,6 +130,7 @@ jobs:
         with:
           target: "http://127.0.0.1:8002"
           allow_issue_writing: "false"
+          artifact_name: "zap-engagement-scan"
 
       - name: Preserve engagement report
         if: always()
