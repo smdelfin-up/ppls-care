@@ -57,14 +57,6 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Grant OIDC identity AcrPush on the ACR
-        run: |
-          az role assignment create \
-            --assignee "${{ vars.AZURE_CLIENT_ID }}" \
-            --role "AcrPush" \
-            --scope "subscriptions/${{ env.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.ContainerRegistry/registries/${ACR_NAME}" \
-            --expand-principals
-
       - name: Log in to ACR
         run: az acr login --name "$ACR_NAME"
 
