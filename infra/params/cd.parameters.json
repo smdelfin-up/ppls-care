@@ -56,7 +56,7 @@
       "value": 2
     },
     "eventGridTopicEndpoint": {
-      "value": ""
+      "value": "https://ppls-care-events.eastasia-1.eventgrid.azure.net/api/events"
     },
     "corsOrigins": {
       "value": "*"
