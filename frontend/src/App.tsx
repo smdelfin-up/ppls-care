@@ -4,7 +4,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { mintAccountToken, remintWithRole, useAuth } from './auth/AuthContext';
 import { findAccount, TEST_ACCOUNTS } from './auth/testAccounts';
 import { Sidebar, visibleNavItems } from './components/Sidebar';
-import { API_BASE_URL } from './config';
+import Dashboard from './pages/Dashboard';
 import InquiryForm from './pages/InquiryForm';
 import Enrollment from './pages/Enrollment';
 import LedgerPage from './pages/Ledger';
@@ -19,11 +19,13 @@ import { ROLES, type Role } from './types/roles';
  * Routing (P-6.3/P-6.4/P-6.5/P-6.6/P-6.7/P-6.8):
  * - `/`    public inquiry intake (QA-01) — no auth.
  * - `/app` staff shell, auth-gated (credential Login when unauthenticated); the
- *          sidebar's "Leads" item renders the P-6.4 lead pipeline,
+ *          sidebar's "Dashboard" item renders the role-aware Dashboard
+ *          (`pages/Dashboard.tsx`), "Leads" the P-6.4 lead pipeline,
  *          "Enrollment" the P-6.5 enrollment + docs view, "My Ledger" the
  *          P-6.6 ledger + proof-of-payment view, "Verify Payments" /
- *          "Cash Flow" the P-6.7 finance views, and "Announcements" /
- *          "Feedback" the P-6.8 engagement views.
+ *          "Cash Flow" the P-6.7 finance views, "Announcements" /
+ *          "Feedback" the P-6.8 engagement views, and "Inquiry" (prospective
+ *          parents) the public inquiry intake form.
  */
 export default function App() {
   return (
@@ -99,17 +101,10 @@ function StaffApp() {
             <Announcements />
           ) : current.path === '/feedback' ? (
             <Feedback />
+          ) : current.path === '/inquiry' ? (
+            <InquiryForm />
           ) : (
-          <div className="rounded-lg border border-slate-200 bg-white p-6">
-            <p>
-              Placeholder page for <code className="font-mono">{current.path}</code> — routes
-              land in later Phase 6 prompts.
-            </p>
-            <p className="mt-2 text-sm text-slate-500">
-              Signed in as {user.userId} ({user.roles.join(', ') || 'no roles'}) · API base URL:{' '}
-              {API_BASE_URL}
-            </p>
-          </div>
+            <Dashboard onNavigate={setActivePath} />
           )}
         </main>
       </div>
