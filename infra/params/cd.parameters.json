@@ -98,7 +98,7 @@
       "value": ""
     },
     "deployStaticWebApp": {
-      "value": true
+      "value": false
     },
     "repoFullName": {
       "value": "smdelfin-up/ppls-care"
