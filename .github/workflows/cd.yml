@@ -103,3 +103,15 @@ jobs:
             --parameters "admissionsDatabaseUrl=${{ secrets.ADMISSIONS_DATABASE_URL }}" \
             --parameters "billingDatabaseUrl=${{ secrets.BILLING_DATABASE_URL }}" \
             --parameters "engagementDatabaseUrl=${{ secrets.ENGAGEMENT_DATABASE_URL }}"
+
+      - name: Deploy invoice-due timer function (zip)
+        run: |
+          DEPLOYMENT_NAME="$(jq -r '.parameters.deploymentName.value' infra/params/cd.parameters.json)"
+          APP="${DEPLOYMENT_NAME}-invoice-due"
+          if az functionapp show -g "$RESOURCE_GROUP" -n "$APP" --query id -o tsv >/dev/null 2>&1; then
+            echo "Function app $APP found; zip-deploying function code."
+            (cd infra/functions/invoice-due-timer && zip -r "$RUNNER_TEMP/invoice-due-fn.zip" .)
+            az webapp deploy -g "$RESOURCE_GROUP" -n "$APP" --src-path "$RUNNER_TEMP/invoice-due-fn.zip" --type zip
+          else
+            echo "Function app $APP not found (deployInvoiceDueTimer off?); skipping zip-deploy."
+          fi

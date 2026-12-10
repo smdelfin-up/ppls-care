@@ -17,9 +17,9 @@
 //     CD pipeline). The app's system-assigned managed identity needs
 //     `Secret User` on that vault.
 //
-// The function code is a single-file Python timer (output `functionCode`;
-// the CD pipeline writes it as main.py and zip-deploys it — Bicep cannot
-// inline function source code).
+// The function source lives in the repo under infra/functions/invoice-due-timer/
+// and is zip-deployed by the CD pipeline (Bicep cannot inline function source
+// code). The `functionCode` output below is kept for reference only.
 //
 // Build: az bicep build --file infra/modules/invoice_due_timer.bicep
 
@@ -141,13 +141,14 @@ resource appPlan 'Microsoft.Web/serverfarms@2022-03-01' = {
 resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
   name: '${deploymentName}-invoice-due'
   location: location
-  kind: 'functionapp'
+  kind: 'functionapp,linux'
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
     serverFarmId: appPlan.id
     siteConfig: {
+      linuxFxVersion: 'PYTHON|3.11'
       appSettings: [
         // FUNCTIONS_EXTENSION_VERSION is required for the Functions host to
         // start; without it the host runtime fails and creating the timer
@@ -155,6 +156,8 @@ resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
         { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
         { name: 'FUNCTIONS_RUNTIME', value: 'python' }
         { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'python' }
+        // Let Oryx install requirements.txt (requests) during zip deploy.
+        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
         { name: 'BILLING_ENDPOINT', value: billingUrl }
         { name: 'ENTRA_CLIENT_ID', value: entraAppClientId }
         { name: 'ENTRA_TENANT_ID', value: entraTenantId }
@@ -169,30 +172,20 @@ resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
   }
 }
 
-// The timer function (inline code). The schedule is a NCRONTAB (6 fields).
-resource timerFunction 'Microsoft.Web/sites/functions@2022-03-01' = {
-  name: 'InvoiceDueTimer'
-  parent: functionApp
-  properties: {
-    config: {
-      bindings: [
-        {
-          name: 'mytimer'
-          direction: 'in'
-          type: 'timerTrigger'
-          schedule: schedule
-        }
-      ]
-      scriptFile: 'main.py'
-    }
-  }
-}
+// NOTE: The InvoiceDueTimer function is intentionally NOT created here as a
+// Microsoft.Web/sites/functions ARM resource. Creating function resources via
+// ARM on a Consumption plan is fragile (the host runtime rejects them until the
+// app is fully provisioned, returning "InternalServerError from host runtime"),
+// and the function needs its Python code deployed anyway. The function source
+// (function_app.py + host.json + requirements.txt) lives in the repo under
+// infra/functions/invoice-due-timer/ and is zip-deployed by the CD pipeline
+// (see .github/workflows/cd.yml) after this module provisions the app.
 
 output functionAppName string = functionApp.name
 output functionAppId string = functionApp.id
 output billingEndpoint string = billingUrl
 output schedule string = schedule
-// The CD pipeline (P-8.3) writes this as main.py and zip-deploys it to the
-// function app (Bicep cannot inline function source code).
+// Reference only — the CD pipeline (P-8.3) zip-deploys the function source
+// from infra/functions/invoice-due-timer/ instead (Bicep cannot inline code).
 output functionCode string = functionCode
 output requirementsText string = 'requests\n'
