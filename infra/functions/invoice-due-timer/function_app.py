@@ -9,8 +9,10 @@ and runs cleanly before those values are wired up.
 import logging
 import os
 
-import requests
 import azure.functions as func
+import requests
+
+logger = logging.getLogger(__name__)
 
 BILLING_ENDPOINT = os.environ.get("BILLING_ENDPOINT", "")
 ENTRA_CLIENT_ID = os.environ.get("ENTRA_CLIENT_ID", "")
@@ -27,12 +29,12 @@ app = func.FunctionApp()
 @app.timer_trigger(schedule="0 */30 * * * *", arg_name="mytimer", run_once=False)
 def invoice_due_timer(mytimer: func.TimerRequest) -> None:
     if mytimer.past_due:
-        logging.info("The timer is past due!")
+        logger.info("The timer is past due!")
     if not BILLING_ENDPOINT:
-        logging.warning("BILLING_ENDPOINT not set; skipping invoice-due run.")
+        logger.warning("BILLING_ENDPOINT not set; skipping invoice-due run.")
         return
     if not (ENTRA_CLIENT_ID and ENTRA_TENANT_ID and ENTRA_CLIENT_SECRET):
-        logging.warning(
+        logger.warning(
             "Entra client-credentials settings incomplete; skipping invoice-due run."
         )
         return
@@ -56,6 +58,6 @@ def invoice_due_timer(mytimer: func.TimerRequest) -> None:
             timeout=60,
         )
         resp.raise_for_status()
-        logging.info("invoice-due run: %s", resp.text)
+        logger.info("invoice-due run: %s", resp.text)
     except Exception as exc:  # noqa: BLE001 - log and swallow; timer retries next tick
-        logging.error("invoice-due run failed: %s", exc)
+        logger.error("invoice-due run failed: %s", exc)
