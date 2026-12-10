@@ -95,7 +95,7 @@
       "value": "ppls-care"
     },
     "admissionsEndpoint": {
-      "value": ""
+      "value": "https://ppls-admissions.whitemoss-182720dc.eastasia.azurecontainerapps.io"
     },
     "deployStaticWebApp": {
       "value": false
