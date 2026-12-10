@@ -149,6 +149,10 @@ resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
     serverFarmId: appPlan.id
     siteConfig: {
       appSettings: [
+        // FUNCTIONS_EXTENSION_VERSION is required for the Functions host to
+        // start; without it the host runtime fails and creating the timer
+        // function returns "InternalServerError from host runtime".
+        { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
         { name: 'FUNCTIONS_RUNTIME', value: 'python' }
         { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'python' }
         { name: 'BILLING_ENDPOINT', value: billingUrl }

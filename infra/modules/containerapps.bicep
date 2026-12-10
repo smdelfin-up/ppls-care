@@ -86,11 +86,11 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   properties: {}
 }
 
-resource admissionsApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
+resource admissionsApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: '${appNamePrefix}-admissions'
-  parent: environment
   location: location
   properties: {
+    managedEnvironmentId: environment.id
     configuration: {
       ingress: {
         external: true
@@ -124,24 +124,24 @@ resource admissionsApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-
             { name: 'CORS_ORIGINS', value: corsOrigins }
           ]
           resources: {
-            cpu: cpu
+            cpu: any(cpu)
             memory: memory
           }
         }
       ]
-    }
-    scale: {
-      minReplicas: 0
-      maxReplicas: maxReplicas
+      scale: {
+        minReplicas: 0
+        maxReplicas: maxReplicas
+      }
     }
   }
 }
 
-resource billingApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
+resource billingApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: '${appNamePrefix}-billing'
-  parent: environment
   location: location
   properties: {
+    managedEnvironmentId: environment.id
     configuration: {
       ingress: {
         external: true
@@ -175,24 +175,24 @@ resource billingApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01'
             { name: 'CORS_ORIGINS', value: corsOrigins }
           ]
           resources: {
-            cpu: cpu
+            cpu: any(cpu)
             memory: memory
           }
         }
       ]
-    }
-    scale: {
-      minReplicas: 0
-      maxReplicas: maxReplicas
+      scale: {
+        minReplicas: 0
+        maxReplicas: maxReplicas
+      }
     }
   }
 }
 
-resource engagementApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-01' = {
+resource engagementApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: '${appNamePrefix}-engagement'
-  parent: environment
   location: location
   properties: {
+    managedEnvironmentId: environment.id
     configuration: {
       ingress: {
         external: true
@@ -226,15 +226,15 @@ resource engagementApp 'Microsoft.App/managedEnvironments/containerApps@2024-03-
             { name: 'CORS_ORIGINS', value: corsOrigins }
           ]
           resources: {
-            cpu: cpu
+            cpu: any(cpu)
             memory: memory
           }
         }
       ]
-    }
-    scale: {
-      minReplicas: 0
-      maxReplicas: maxReplicas
+      scale: {
+        minReplicas: 0
+        maxReplicas: maxReplicas
+      }
     }
   }
 }

@@ -57,15 +57,22 @@ resource topic 'Microsoft.EventGrid/topics@2025-02-15' = {
   }
 }
 
-resource billingSub 'Microsoft.EventGrid/topics/topics@2025-02-15' = {
+// Event Grid event subscriptions are Microsoft.EventGrid/eventSubscriptions
+// scoped to the source topic (NOT a topics/topics child type, which does not
+// exist and fails with BadRequest). The webhook URL is set via
+// properties.destination.properties.endpointUrl; endpointBaseUrl is a
+// read-only field Azure computes from it (BCP073 if assigned directly).
+resource billingSub 'Microsoft.EventGrid/eventSubscriptions@2025-02-15' = {
   name: '${deploymentName}-billing-sub'
-  parent: topic
+  scope: topic
   properties: {
-    description: 'Route StudentEnrolled to billing-svc ledger-init consumer.'
-    endpoint: {
-      type: 'WebHook'
-      endpointUrl: '${billingWebhook}/v1/billing/events'
+    destination: {
+      endpointType: 'WebHook'
+      properties: {
+        endpointUrl: '${billingWebhook}/v1/billing/events'
+      }
     }
+    eventDeliverySchema: 'EventGridSchema'
     filter: {
       includedEventTypes: [
         'admissions.student.enrolled'
@@ -74,15 +81,17 @@ resource billingSub 'Microsoft.EventGrid/topics/topics@2025-02-15' = {
   }
 }
 
-resource engagementSub 'Microsoft.EventGrid/topics/topics@2025-02-15' = {
+resource engagementSub 'Microsoft.EventGrid/eventSubscriptions@2025-02-15' = {
   name: '${deploymentName}-engagement-sub'
-  parent: topic
+  scope: topic
   properties: {
-    description: 'Route PaymentVerified/InvoiceDue to engagement-svc notification consumer.'
-    endpoint: {
-      type: 'WebHook'
-      endpointUrl: '${engagementWebhook}/v1/engagement/events'
+    destination: {
+      endpointType: 'WebHook'
+      properties: {
+        endpointUrl: '${engagementWebhook}/v1/engagement/events'
+      }
     }
+    eventDeliverySchema: 'EventGridSchema'
     filter: {
       includedEventTypes: [
         'billing.payment.verified'

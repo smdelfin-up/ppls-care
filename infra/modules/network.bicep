@@ -94,6 +94,10 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
 
 output vnetId string = vnet.id
 output vnetName string = vnetName
-output appSubnetId string = reference(vnet.id, 'Microsoft.Network/virtualNetworks/subnets@2024-01-01', appSubnetName).id
-output dataSubnetId string = reference(vnet.id, 'Microsoft.Network/virtualNetworks/subnets@2024-01-01', dataSubnetName).id
+// Subnets are declared inline on the VNet above, so their IDs are deterministic.
+// Use resourceId() (a pure string build, no API call) instead of reference() to
+// the nested Microsoft.Network/virtualNetworks/subnets type, which is not a
+// standalone registered provider and fails with NoRegisteredProviderFound.
+output appSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', vnetName, appSubnetName)
+output dataSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', vnetName, dataSubnetName)
 output nsgId string = nsg.id
