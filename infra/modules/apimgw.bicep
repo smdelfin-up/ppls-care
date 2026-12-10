@@ -35,8 +35,8 @@ param deploymentName string = 'ppls-care'
 @description('Azure region for the APIM service.')
 param location string = resourceGroup().location
 
-@description('APIM SKU name (Developer tier for this project).')
-param skuName string = 'Developer_1'
+@description('APIM SKU name (Developer tier for this project). Must be the bare tier name — the live service reports sku.name "Developer"; the legacy "Developer_1" form is rejected by ARM ("Invalid sku type").')
+param skuName string = 'Developer'
 
 @description('Publisher email (required by APIM).')
 param publisherEmail string = 'ppls-care-it@example.edu.ph'
