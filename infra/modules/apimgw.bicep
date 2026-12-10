@@ -69,8 +69,8 @@ var admissionsUrl = admissionsEndpoint == '' ? 'https://${deploymentName}-admiss
 var billingUrl = billingEndpoint == '' ? 'https://${deploymentName}-billing.${deploymentName}-cae.internal' : billingEndpoint
 var engagementUrl = engagementEndpoint == '' ? 'https://${deploymentName}-engagement.${deploymentName}-cae.internal' : engagementEndpoint
 
-// CORS <allowed-origin> element from the corsOrigins param (* = any origin).
-var allowedOriginsXml = format('<allowed-origin>{0}</allowed-origin>', corsOrigins)
+// CORS <origin> element from the corsOrigins param (* = any origin).
+var allowedOriginsXml = format('<origin>{0}</origin>', corsOrigins)
 
 // validate-jwt + roles-claim header, included only when JWT validation is
 // enabled and the issuer is known (the P-7.5 External ID app exists).
@@ -86,47 +86,48 @@ var roleHeaderXml = enableJwtValidation && entraIssuer != ''
   ? '<set-header name="x-ms-client-Principal-Roles" exists-action="override">\n      <value>@(context.Request.Caller == null ? "" : (context.Request.Caller.Claims.FirstOrDefault(c => c.Type == "roles") == null ? "" : context.Request.Caller.Claims.FirstOrDefault(c => c.Type == "roles").Value))</value>\n    </set-header>'
   : ''
 
-var policyXml = '''
-<policies xmlns="http://schemas.microsoft.com/apim/policies" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+// NOTE: Bicep does NOT interpolate ${...} inside ''' multi-line strings, so
+// this template uses format() with positional placeholders instead.
+var policyXml = format('''
+<policies>
   <inbound>
     <base />
     <cors allow-credentials="false">
       <allowed-origins>
-${allowedOriginsXml}
+{0}
       </allowed-origins>
-      <allow-headers>
-        <allowed-header>content-type</allowed-header>
-        <allowed-header>authorization</allowed-header>
-      </allow-headers>
+      <allowed-headers>
+        <header>content-type</header>
+        <header>authorization</header>
+      </allowed-headers>
       <expose-headers>
-        <expose-header>content-length</expose-header>
+        <header>content-length</header>
       </expose-headers>
     </cors>
-    <rate-limit-by-key rate="10" period="60" quota-by-subscription="false" key="@(context.Request.IpAddress())">
-      <conditions>
-        <condition expression="context.Request.Context.Path.StartsWith('/v1/admissions/inquiries')" />
-      </conditions>
-    </rate-limit-by-key>
-${jwtPolicyXml}
-${roleHeaderXml}
-    <rewrite-url reverse="false" template="${admissionsUrl}{RestOfPath}">
-      <conditions>
-        <condition expression="context.Request.Context.Path.StartsWith('/v1/admissions')" />
-      </conditions>
-    </rewrite-url>
-    <rewrite-url reverse="false" template="${billingUrl}{RestOfPath}">
-      <conditions>
-        <condition expression="context.Request.Context.Path.StartsWith('/v1/billing')" />
-      </conditions>
-    </rewrite-url>
-    <rewrite-url reverse="false" template="${engagementUrl}{RestOfPath}">
-      <conditions>
-        <condition expression="context.Request.Context.Path.StartsWith('/v1/engagement')" />
-      </conditions>
-    </rewrite-url>
+    <choose>
+      <when condition="@(context.Request.Url.Path.StartsWith('/v1/admissions/inquiries'))">
+        <rate-limit-by-key calls="10" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
+      </when>
+    </choose>
+{1}
+{2}
+    <!-- Path-based routing: the backends serve the full /v1/<svc>/... paths
+         (FastAPI APIRouter prefixes), so set-backend-service only swaps the
+         host and the original path + query are forwarded unchanged. -->
+    <choose>
+      <when condition="@(context.Request.Url.Path.StartsWith('/v1/admissions'))">
+        <set-backend-service base-url="{3}" />
+      </when>
+      <when condition="@(context.Request.Url.Path.StartsWith('/v1/billing'))">
+        <set-backend-service base-url="{4}" />
+      </when>
+      <when condition="@(context.Request.Url.Path.StartsWith('/v1/engagement'))">
+        <set-backend-service base-url="{5}" />
+      </when>
+    </choose>
   </inbound>
 </policies>
-'''
+''', allowedOriginsXml, jwtPolicyXml, roleHeaderXml, admissionsUrl, billingUrl, engagementUrl)
 
 resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
   name: '${deploymentName}-apim'

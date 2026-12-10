@@ -1,8 +1,9 @@
 // P-7.6 — Azure Functions timer (InvoiceDue job trigger).
 //
 // Creates:
-//   - A Consumption-plan Azure Functions app `<prefix>-invoice-due` with a
-//     timer trigger (default: every 30 minutes). On each tick it POSTs to
+//   - A Consumption-plan (Windows Python) Azure Functions app
+//     `<prefix>-invoice-due` with a timer trigger (default: every 30 minutes).
+//     On each tick it POSTs to
 //     the billing-svc internal endpoint
 //     `POST /v1/billing/jobs/invoice-due/run` (P-4.9) with a body of
 //     `{ "now": null, "upcoming_days": 30 }` (null = today UTC).
@@ -130,7 +131,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' = {
 resource appPlan 'Microsoft.Web/serverfarms@2022-03-01' = {
   name: '${deploymentName}-invdue-plan'
   location: location
-  kind: 'consumption'
+  kind: 'functionapp'
   sku: {
     name: 'Y1'
     tier: 'Dynamic'
@@ -141,20 +142,18 @@ resource appPlan 'Microsoft.Web/serverfarms@2022-03-01' = {
 resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
   name: '${deploymentName}-invoice-due'
   location: location
-  kind: 'functionapp,linux'
+  kind: 'functionapp'
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
     serverFarmId: appPlan.id
     siteConfig: {
-      linuxFxVersion: 'PYTHON|3.11'
       appSettings: [
         // FUNCTIONS_EXTENSION_VERSION is required for the Functions host to
         // start; without it the host runtime fails and creating the timer
         // function returns "InternalServerError from host runtime".
         { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
-        { name: 'FUNCTIONS_RUNTIME', value: 'python' }
         { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'python' }
         // Let Oryx install requirements.txt (requests) during zip deploy.
         { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
