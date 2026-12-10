@@ -105,7 +105,7 @@ var policyXml = format('''
       </expose-headers>
     </cors>
     <choose>
-      <when condition="@(context.Request.Url.Path.StartsWith('/v1/admissions/inquiries'))">
+      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/admissions/inquiries&quot;))">
         <rate-limit-by-key calls="10" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
       </when>
     </choose>
@@ -115,13 +115,13 @@ var policyXml = format('''
          (FastAPI APIRouter prefixes), so set-backend-service only swaps the
          host and the original path + query are forwarded unchanged. -->
     <choose>
-      <when condition="@(context.Request.Url.Path.StartsWith('/v1/admissions'))">
+      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/admissions&quot;))">
         <set-backend-service base-url="{3}" />
       </when>
-      <when condition="@(context.Request.Url.Path.StartsWith('/v1/billing'))">
+      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/billing&quot;))">
         <set-backend-service base-url="{4}" />
       </when>
-      <when condition="@(context.Request.Url.Path.StartsWith('/v1/engagement'))">
+      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/engagement&quot;))">
         <set-backend-service base-url="{5}" />
       </when>
     </choose>
