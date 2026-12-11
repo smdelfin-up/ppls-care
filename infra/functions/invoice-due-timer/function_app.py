@@ -17,7 +17,6 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Optional, Tuple
 
 import azure.functions as func
 
@@ -35,8 +34,8 @@ SCOPE = f"{ENTRA_API_AUDIENCE}/.default"
 app = func.FunctionApp()
 
 
-def _post(url: str, *, form: Optional[dict] = None, json_body: Optional[dict] = None,
-          headers: Optional[dict] = None, timeout: int = 30) -> Tuple[int, str]:
+def _post(url: str, *, form: dict | None = None, json_body: dict | None = None,
+          headers: dict | None = None, timeout: int = 30) -> tuple[int, str]:
     """POST form-encoded or JSON; returns (status, body). Raises on HTTP errors."""
     data = None
     hdrs = dict(headers or {})
