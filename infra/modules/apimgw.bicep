@@ -201,6 +201,12 @@ resource api 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
     protocols: [
       'https'
     ]
+    // The dev-token design (TESTER_GUIDE / Deviations #1-#2) has no Entra or
+    // subscription gate: callers send only `Authorization: Bearer <dev-jwt>`
+    // and the services enforce the role matrix. The APIM default (true) would
+    // 401 every frontend call with "missing subscription key", so it is
+    // pinned false here (D-5.3). Flip to true once Entra External ID exists.
+    subscriptionRequired: false
   }
 }
 
