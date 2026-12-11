@@ -1,8 +1,11 @@
 """QA-04 — Ledger read test (P-9.4).
 
-Verifies the ledger read endpoint of the billing service:
+Verifies the ledger read endpoints of the billing service:
 
     GET /v1/billing/ledgers/{student_id}
+    GET /v1/billing/ledgers/me   (parent's own child ledger(s), no UUID input)
+    GET /v1/billing/ledgers/students  (My Ledger roster: all students for
+    staff, own children for parents — feeds the Current/Previous tables)
 
 The endpoint (``routers/ledgers.py``) is gated by ``require_role`` to
 ``principal`` / ``admin_finance`` / ``enrolled_parent``, then:
@@ -56,6 +59,8 @@ _HOST = urlparse(BASE_URL).hostname or "127.0.0.1"
 _PORT = urlparse(BASE_URL).port or 8001
 
 LEDGER_PATH = "/v1/billing/ledgers/{student_id}"
+ME_PATH = "/v1/billing/ledgers/me"
+STUDENTS_PATH = "/v1/billing/ledgers/students"
 
 # Seeded billing facts (kept consistent with verify_p47.py):
 # tuition 12,000.00 at 15% sibling discount -> total_due 10,200.00; one
@@ -359,3 +364,132 @@ def test_staff_reads_ledger(ledger: dict) -> None:
     assert Decimal(str(body["balance"])) == BALANCE
     assert body["ledger_status"] == "Partially Paid"
     assert len(body["installments"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# GET /v1/billing/ledgers/me — parent's own child ledger(s), no UUID input
+# ---------------------------------------------------------------------------
+
+
+def test_my_ledgers_requires_authentication() -> None:
+    """No Bearer token -> 401 (auth runs before the guardian lookup)."""
+    r = requests.get(f"{BASE_URL}{ME_PATH}", timeout=10)
+    assert r.status_code == 401
+    assert "missing bearer token" in r.json()["detail"].lower()
+
+
+def test_my_ledgers_forbidden_for_staff_role() -> None:
+    """Staff roles are not permitted on /me (they use the {studentId} lookup)."""
+    r = requests.get(
+        f"{BASE_URL}{ME_PATH}",
+        headers=make_auth_headers("principal"),
+        timeout=10,
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "forbidden"
+
+
+def test_owner_parent_reads_own_ledgers_via_me(ledger: dict) -> None:
+    """The seeded parent's /me returns exactly their child's ledger — no UUID."""
+    r = requests.get(
+        f"{BASE_URL}{ME_PATH}",
+        headers=make_auth_headers("enrolled_parent", oid=ledger["owner_oid"]),
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert isinstance(body, list)
+    assert len(body) == 1
+    entry = body[0]
+    assert entry["ledger_id"] == str(ledger["ledger_id"])
+    assert entry["student_ref_id"] == str(ledger["student_id"])
+    assert Decimal(str(entry["total_due"])) == TOTAL_DUE
+    assert Decimal(str(entry["balance"])) == BALANCE
+    assert entry["ledger_status"] == "Partially Paid"
+    assert len(entry["installments"]) == 2
+
+
+def test_non_owner_parent_gets_empty_list_via_me(ledger: dict) -> None:
+    """A parent who guards no student gets 200 with an empty list (not 404)."""
+    r = requests.get(
+        f"{BASE_URL}{ME_PATH}",
+        headers=make_auth_headers("enrolled_parent", oid=ledger["non_owner_oid"]),
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == []
+
+
+# ---------------------------------------------------------------------------
+# GET /v1/billing/ledgers/students — My Ledger roster (Current/Previous tables)
+# ---------------------------------------------------------------------------
+
+
+def test_ledger_students_requires_authentication() -> None:
+    """No Bearer token -> 401 (auth runs before the roster lookup)."""
+    r = requests.get(f"{BASE_URL}{STUDENTS_PATH}", timeout=10)
+    assert r.status_code == 401
+    assert "missing bearer token" in r.json()["detail"].lower()
+
+
+def test_ledger_students_forbidden_for_teacher() -> None:
+    """A teacher (not in the allowed roles) is denied -> 403."""
+    r = requests.get(
+        f"{BASE_URL}{STUDENTS_PATH}",
+        headers=make_auth_headers("teacher"),
+        timeout=10,
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "forbidden"
+
+
+def test_staff_roster_includes_seeded_student(ledger: dict) -> None:
+    """A Principal sees every student; the seeded row carries its ledger summary."""
+    r = requests.get(
+        f"{BASE_URL}{STUDENTS_PATH}",
+        headers=make_auth_headers("principal"),
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert isinstance(body, list)
+    entry = next(
+        (s for s in body if s["student_id"] == str(ledger["student_id"])), None
+    )
+    assert entry is not None, "seeded student missing from the staff roster"
+    assert entry["full_name"] == "QA04 Child"
+    assert entry["level_enrolled"] == ledger["level_name"]
+    assert entry["enrollment_status"] == "Active"
+    assert entry["has_ledger"] is True
+    assert entry["ledger_status"] == "Partially Paid"
+    assert Decimal(str(entry["balance"])) == BALANCE
+    assert entry["school_year"] == SCHOOL_YEAR
+
+
+def test_owner_parent_roster_only_own_children(ledger: dict) -> None:
+    """The seeded parent's roster contains exactly their own child."""
+    r = requests.get(
+        f"{BASE_URL}{STUDENTS_PATH}",
+        headers=make_auth_headers("enrolled_parent", oid=ledger["owner_oid"]),
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert isinstance(body, list)
+    assert len(body) == 1
+    assert body[0]["student_id"] == str(ledger["student_id"])
+    assert body[0]["full_name"] == "QA04 Child"
+    assert body[0]["has_ledger"] is True
+
+
+def test_non_owner_parent_roster_excludes_seeded_student(ledger: dict) -> None:
+    """A parent who guards no student gets a roster without the seeded student."""
+    r = requests.get(
+        f"{BASE_URL}{STUDENTS_PATH}",
+        headers=make_auth_headers("enrolled_parent", oid=ledger["non_owner_oid"]),
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert isinstance(body, list)
+    assert all(s["student_id"] != str(ledger["student_id"]) for s in body)

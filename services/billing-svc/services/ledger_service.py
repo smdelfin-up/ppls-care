@@ -24,8 +24,14 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from models import FeeSchedule, Payment, StudentLedger
-from schemas import InstallmentOut, InstallmentStatus, LedgerOut, LedgerStatus
-from sqlalchemy import select
+from schemas import (
+    InstallmentOut,
+    InstallmentStatus,
+    LedgerOut,
+    LedgerStatus,
+    LedgerStudentOut,
+)
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _CENT = Decimal("0.01")
@@ -139,6 +145,107 @@ async def fetch_ledger(
         .all()
     )
     return ledger, fee, payments
+
+
+async def fetch_ledgers_for_guardian(
+    db: AsyncSession, entra_user_id: str
+) -> list[tuple[StudentLedger, FeeSchedule, list[Payment]]]:
+    """Fetch every ledger whose student is guarded by ``entra_user_id``.
+
+    Backs ``GET /v1/billing/ledgers/me`` (My Ledger UX): the parent's JWT
+    ``oid`` is matched against ``admissions.guardians.entra_user_id`` via the
+    cross-schema read-only join (granted in ``infra/db/004_roles.sql``), so
+    the frontend never needs the student UUID. Returns an empty list when the
+    caller guards no enrolled student (or the ledger rows do not exist yet).
+    """
+    student_ids = (
+        await db.execute(
+            text(
+                """
+                SELECT s.student_id
+                FROM admissions.students s
+                JOIN admissions.guardians g ON s.guardian_id = g.guardian_id
+                WHERE g.entra_user_id = :eid
+                ORDER BY s.student_id
+                """
+            ),
+            {"eid": entra_user_id},
+        )
+    ).scalars().all()
+    results: list[tuple[StudentLedger, FeeSchedule, list[Payment]]] = []
+    for student_id in student_ids:
+        fetched = await fetch_ledger(db, student_id)
+        if fetched is not None:
+            results.append(fetched)
+    return results
+
+
+async def fetch_ledger_students(
+    db: AsyncSession, entra_user_id: str | None
+) -> list[LedgerStudentOut]:
+    """Roster for the My Ledger tables (Current vs Previous students).
+
+    Backs ``GET /v1/billing/ledgers/students``. ``entra_user_id=None`` means
+    a staff caller (Principal/Admin, Admin/Finance): every student in
+    ``admissions.students`` is returned. Otherwise the caller is an Enrolled
+    Parent and only the students whose ``guardian_id`` maps to that
+    ``entra_user_id`` are returned (cross-schema read-only join granted in
+    ``infra/db/004_roles.sql``).
+
+    Each row is LEFT JOINed to ``billing.student_ledgers`` (+ its fee
+    schedule) so the table can show ``ledger_status`` / ``balance`` and flag
+    students whose ledger does not exist yet (``has_ledger=false``).
+    """
+    guardian_filter = (
+        ""
+        if entra_user_id is None
+        else """
+                AND EXISTS (
+                    SELECT 1
+                    FROM admissions.guardians g
+                    WHERE g.guardian_id = s.guardian_id
+                      AND g.entra_user_id = :eid
+                )
+"""
+    )
+    params: dict[str, object] = {} if entra_user_id is None else {"eid": entra_user_id}
+    rows = (
+        await db.execute(
+            text(
+                f"""
+                SELECT s.student_id,
+                       s.full_name,
+                       s.level_enrolled,
+                       s.enrollment_status,
+                       s.enrolled_at,
+                       (l.ledger_id IS NOT NULL) AS has_ledger,
+                       l.ledger_status,
+                       l.balance,
+                       f.school_year
+                FROM admissions.students s
+                LEFT JOIN billing.student_ledgers l ON l.student_ref_id = s.student_id
+                LEFT JOIN billing.fee_schedules f ON f.fee_id = l.fee_id
+                WHERE 1=1{guardian_filter}
+                ORDER BY s.full_name, s.enrolled_at
+"""
+            ),
+            params,
+        )
+    ).all()
+    return [
+        LedgerStudentOut(
+            student_id=row.student_id,
+            full_name=row.full_name,
+            level_enrolled=row.level_enrolled,
+            enrollment_status=row.enrollment_status,
+            enrolled_at=row.enrolled_at,
+            has_ledger=row.has_ledger,
+            ledger_status=row.ledger_status,
+            balance=row.balance,
+            school_year=row.school_year,
+        )
+        for row in rows
+    ]
 
 
 def build_ledger_out(

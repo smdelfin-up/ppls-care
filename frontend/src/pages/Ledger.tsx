@@ -1,25 +1,33 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Ledger, Payment, PaymentChannel } from '../api/types';
-import { useAuth, useRequireRole } from '../auth/AuthContext';
+import type { Ledger, LedgerStudent, Payment, PaymentChannel } from '../api/types';
+import { useRequireRole } from '../auth/AuthContext';
 
 /**
- * My Ledger — billing ledger + proof-of-payment submission (P-6.6, QA-04 UX).
+ * My Ledger — student roster tables + ledger detail + proof-of-payment
+ * submission (P-6.6, QA-04 UX).
  *
- * Roles (see `Sidebar.tsx`):
- *   - Enrolled Parent: reads their own child's ledger (backend enforces
- *     `oid` == `student_ref_id`), submits proof-of-payment.
- *   - Admin/Finance, Principal: may read any student's ledger.
+ * The old UUID lookup (staff) and child dropdown (parent) are replaced by two
+ * roster tables fed by `GET /v1/billing/ledgers/students`:
+ *
+ *   - Current Students  — `enrollment_status === 'Active'`
+ *   - Previous Students — Inactive / Graduated / Withdrawn
+ *
+ * Staff (Principal/Admin, Admin/Finance) see every student; an Enrolled
+ * Parent sees only their own children (resolved server-side from the JWT
+ * `oid`). Clicking a row loads that student's ledger below
+ * (`GET /v1/billing/ledgers/{studentId}`); students whose ledger does not
+ * exist yet show a notice instead.
  *
  * Endpoints:
- *   - GET  /v1/billing/ledgers/{studentId}
- *   - POST /v1/billing/payments/proof   (QA-04: parent submits proof URL +
- *     reference number; balance only moves after admin verification — QA-05)
+ *   - GET  /v1/billing/ledgers/students     (roster for both tables)
+ *   - GET  /v1/billing/ledgers/{studentId}  (selected student's ledger)
+ *   - POST /v1/billing/payments/proof   (QA-04: proof URL + reference
+ *     number; balance only moves after admin verification — QA-05)
  */
 
 const CHANNELS: PaymentChannel[] = ['Cash', 'GCash', 'Maya', 'Bank Transfer'];
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
@@ -36,17 +44,93 @@ const INSTALLMENT_STATUS_CLASS: Record<string, string> = {
   Overdue: 'bg-red-100 text-red-800',
 };
 
+interface StudentTableProps {
+  title: string;
+  students: LedgerStudent[];
+  emptyMessage: string;
+  selectedId: string | null;
+  onSelect: (student: LedgerStudent) => void;
+}
+
+/** One roster table (Current or Previous students); rows are click-to-select. */
+function StudentTable({ title, students, emptyMessage, selectedId, onSelect }: StudentTableProps) {
+  return (
+    <section className="rounded border border-slate-200 bg-white p-4">
+      <h2 className="text-sm font-semibold text-slate-700">
+        {title} <span className="font-normal text-slate-500">({students.length})</span>
+      </h2>
+      {students.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-500">{emptyMessage}</p>
+      ) : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                <th className="py-2 pr-4">Student</th>
+                <th className="py-2 pr-4">Level</th>
+                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4">Enrolled</th>
+                <th className="py-2 pr-4">School Year</th>
+                <th className="py-2 pr-4">Balance</th>
+                <th className="py-2">Ledger</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((s) => (
+                <tr
+                  key={s.student_id}
+                  onClick={() => onSelect(s)}
+                  className={`cursor-pointer border-b border-slate-100 hover:bg-blue-50 ${
+                    selectedId === s.student_id ? 'bg-blue-50' : ''
+                  }`}
+                >
+                  <td className="py-2 pr-4 font-medium text-slate-900">{s.full_name}</td>
+                  <td className="py-2 pr-4 text-slate-700">{s.level_enrolled}</td>
+                  <td className="py-2 pr-4 text-slate-700">{s.enrollment_status}</td>
+                  <td className="py-2 pr-4 text-slate-700">
+                    {new Date(s.enrolled_at).toLocaleDateString()}
+                  </td>
+                  <td className="py-2 pr-4 text-slate-700">{s.school_year ?? '—'}</td>
+                  <td className="py-2 pr-4 text-slate-700">
+                    {s.has_ledger ? peso.format(Number(s.balance ?? 0)) : '—'}
+                  </td>
+                  <td className="py-2">
+                    {s.has_ledger && s.ledger_status ? (
+                      <span
+                        className={`rounded px-2 py-0.5 text-xs font-medium ${LEDGER_STATUS_CLASS[s.ledger_status] ?? 'bg-slate-100 text-slate-700'}`}
+                      >
+                        {s.ledger_status}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">No ledger yet</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function LedgerPage() {
   const canView = useRequireRole('enrolled_parent', 'admin_finance', 'principal');
-  const { user } = useAuth();
   const isParent = useRequireRole('enrolled_parent');
 
-  const [studentId, setStudentId] = useState(() =>
-    isParent && user && UUID_RE.test(user.userId) ? user.userId : '',
-  );
+  // Roster for the two tables — every student for staff, own children for
+  // parents (resolved server-side from the JWT; no UUID input anywhere).
+  const [students, setStudents] = useState<LedgerStudent[]>([]);
+  const [rosterLoading, setRosterLoading] = useState(true);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+
+  // Selected student + their ledger detail (loaded on row click).
+  const [selected, setSelected] = useState<LedgerStudent | null>(null);
   const [ledger, setLedger] = useState<Ledger | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [noLedger, setNoLedger] = useState(false);
 
   // proof-of-payment form
   const [amountPaid, setAmountPaid] = useState('');
@@ -55,6 +139,38 @@ export default function LedgerPage() {
   const [referenceNo, setReferenceNo] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<Payment | null>(null);
+
+  const loadRoster = useCallback(async () => {
+    setRosterLoading(true);
+    setRosterError(null);
+    try {
+      setStudents(await api.listLedgerStudents());
+    } catch (err) {
+      setStudents([]);
+      setRosterError(err instanceof ApiError ? err.message : 'Failed to load students.');
+    } finally {
+      setRosterLoading(false);
+    }
+  }, []);
+
+  const loadLedger = useCallback(async (studentId: string) => {
+    setLedgerLoading(true);
+    setLedgerError(null);
+    setLedger(null);
+    try {
+      setLedger(await api.getLedger(studentId));
+    } catch (err) {
+      setLedgerError(err instanceof ApiError ? err.message : 'Failed to load ledger.');
+    } finally {
+      setLedgerLoading(false);
+    }
+  }, []);
+
+  // Load the roster on mount for every role. (Declared before the early
+  // return below so the hook order stays stable across renders.)
+  useEffect(() => {
+    void loadRoster();
+  }, [loadRoster]);
 
   if (!canView) {
     return (
@@ -67,45 +183,38 @@ export default function LedgerPage() {
     );
   }
 
-  async function loadLedger(id: string) {
-    setLoading(true);
-    setError(null);
+  function handleSelect(student: LedgerStudent) {
+    setSelected(student);
     setSubmitted(null);
-    try {
-      setLedger(await api.getLedger(id));
-    } catch (err) {
+    setAmountPaid('');
+    setProofUrl('');
+    setReferenceNo('');
+    setNoLedger(!student.has_ledger);
+    if (student.has_ledger) {
+      void loadLedger(student.student_id);
+    } else {
       setLedger(null);
-      setError(err instanceof ApiError ? err.message : 'Failed to load ledger.');
-    } finally {
-      setLoading(false);
+      setLedgerError(null);
     }
   }
 
-  function handleLoad(e: FormEvent) {
-    e.preventDefault();
-    const id = studentId.trim();
-    if (!UUID_RE.test(id)) {
-      setLedger(null);
-      setError('Enter a valid student ID (UUID).');
-      return;
-    }
-    void loadLedger(id);
-  }
+  const currentStudents = students.filter((s) => s.enrollment_status === 'Active');
+  const previousStudents = students.filter((s) => s.enrollment_status !== 'Active');
 
   async function handleSubmitProof(e: FormEvent) {
     e.preventDefault();
     if (!ledger) return;
     const amount = Number(amountPaid);
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError('Enter a valid amount greater than zero.');
+      setLedgerError('Enter a valid amount greater than zero.');
       return;
     }
     if (!proofUrl.trim()) {
-      setError('Enter the proof-of-payment URL.');
+      setLedgerError('Enter the proof-of-payment URL.');
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setLedgerError(null);
     setSubmitted(null);
     try {
       const payment = await api.submitProof({
@@ -119,11 +228,12 @@ export default function LedgerPage() {
       setAmountPaid('');
       setProofUrl('');
       setReferenceNo('');
-      // Refresh the ledger view (balance is unchanged until verification — QA-05).
+      // Refresh the roster tables (ledger summary columns) and the ledger
+      // detail (balance is unchanged until verification — QA-05).
+      await loadRoster();
       await loadLedger(ledger.student_ref_id);
-      setSubmitted(payment);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to submit proof.');
+      setLedgerError(err instanceof ApiError ? err.message : 'Failed to submit proof.');
     } finally {
       setSubmitting(false);
     }
@@ -134,39 +244,68 @@ export default function LedgerPage() {
       <h1 className="text-xl font-semibold">My Ledger</h1>
       <p className="mt-1 text-sm text-slate-600">
         {isParent
-          ? 'Your child’s tuition ledger and proof-of-payment submission.'
-          : 'Look up any student’s tuition ledger.'}
+          ? 'Select your child to view their tuition ledger and submit proof of payment.'
+          : 'Select a student to view their tuition ledger.'}
       </p>
 
-      <form onSubmit={handleLoad} className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium">Student ID</span>
-          <input
-            type="text"
-            value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
-            placeholder="e.g. 5f8a2c1e-9b3d-4e6a-8c2f-1a2b3c4d5e6f"
-            className="w-96 rounded border border-slate-300 px-3 py-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? 'Loading…' : 'Load ledger'}
-        </button>
-      </form>
-
-      {error && (
+      {rosterError && (
         <div className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
+          {rosterError}
         </div>
       )}
 
-      {ledger && (
+      {rosterLoading ? (
+        <p className="mt-4 text-sm text-slate-500">Loading students…</p>
+      ) : (
+        !rosterError &&
+        students.length === 0 && (
+          <div className="mt-4 rounded border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+            {isParent
+              ? 'No enrolled children found yet — they appear once enrollment is processed.'
+              : 'No students found yet.'}
+          </div>
+        )
+      )}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <StudentTable
+          title="Current Students"
+          students={currentStudents}
+          emptyMessage="No current (Active) students."
+          selectedId={selected?.student_id ?? null}
+          onSelect={handleSelect}
+        />
+        <StudentTable
+          title="Previous Students"
+          students={previousStudents}
+          emptyMessage="No previous (Inactive / Graduated / Withdrawn) students."
+          selectedId={selected?.student_id ?? null}
+          onSelect={handleSelect}
+        />
+      </div>
+
+      {noLedger && selected && (
+        <div className="mt-6 rounded border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+          {selected.full_name} has no ledger yet — it appears once the enrollment is processed by
+          billing.
+        </div>
+      )}
+
+      {ledgerError && (
+        <div className="mt-6 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {ledgerError}
+        </div>
+      )}
+
+      {ledgerLoading && <p className="mt-6 text-sm text-slate-500">Loading ledger…</p>}
+
+      {ledger && selected && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+          <h2 className="mt-8 text-sm font-semibold text-slate-700">
+            Ledger for {selected.full_name}
+            {selected.level_enrolled ? ` · ${selected.level_enrolled}` : ''}
+          </h2>
+          <div className="mt-3 grid grid-cols-2 gap-4 md:grid-cols-4">
             <div className="rounded border border-slate-200 bg-white p-3">
               <p className="text-xs uppercase tracking-wide text-slate-500">Total due</p>
               <p className="mt-1 text-lg font-semibold">{peso.format(ledger.total_due)}</p>

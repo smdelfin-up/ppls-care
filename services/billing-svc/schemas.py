@@ -86,6 +86,29 @@ class LedgerOut(BaseModel):
     created_at: datetime | None = None
 
 
+class LedgerStudentOut(BaseModel):
+    """GET /v1/billing/ledgers/students response item (My Ledger roster).
+
+    One row per student the caller may view: staff (Principal/Admin,
+    Admin/Finance) see every student; an Enrolled Parent sees only the
+    students they guard. The ledger columns are ``None`` (``has_ledger``
+    false) when the student has no ``billing.student_ledgers`` row yet
+    (e.g. enrollment not processed by billing).
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    student_id: UUID
+    full_name: str
+    level_enrolled: str
+    enrollment_status: str
+    enrolled_at: datetime
+    has_ledger: bool
+    ledger_status: str | None = None
+    balance: Money | None = None
+    school_year: str | None = None
+
+
 class ProofSubmit(BaseModel):
     """POST /v1/billing/payments/proof request body (billing.yaml ProofSubmit)."""
 

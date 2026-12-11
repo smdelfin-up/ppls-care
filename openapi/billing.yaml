@@ -21,6 +21,58 @@ tags:
   - name: payments
     description: Proof-of-payment and verification
 paths:
+  /v1/billing/ledgers/students:
+    get:
+      tags: [ledgers]
+      operationId: getLedgerStudents
+      summary: List students for the My Ledger tables (QA-04 UX)
+      description: |
+        The My Ledger roster: every student for staff (Principal/Admin,
+        Admin/Finance); only the caller's own children for an Enrolled Parent
+        (guardian join on the JWT `oid`). Each row carries `enrollment_status`
+        (frontend splits Current = Active vs Previous = Inactive/Graduated/
+        Withdrawn) and a ledger summary (`has_ledger` / `ledger_status` /
+        `balance` / `school_year`; null ledger fields when billing has not
+        created the ledger yet).
+      x-roles: [Principal/Admin, Admin/Finance, Enrolled Parent]
+      responses:
+        '200':
+          description: Students visible to the caller, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LedgerStudent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/billing/ledgers/me:
+    get:
+      tags: [ledgers]
+      operationId: getMyLedgers
+      summary: Get the caller's own child ledger(s) (QA-04 UX)
+      description: |
+        Resolves the Enrolled Parent's child ledger(s) from the JWT `oid`
+        (guardian join against `admissions.guardians.entra_user_id`), so the
+        My Ledger page never asks a parent for a student UUID. Returns an
+        empty array when no ledger exists yet for the parent's children.
+        Staff roles are not permitted here (403) — they use getLedger.
+      x-roles: [Enrolled Parent]
+      responses:
+        '200':
+          description: The caller's child ledger(s), one per enrolled child.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ledger'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/billing/ledgers/{studentId}:
     get:
       tags: [ledgers]
@@ -190,6 +242,40 @@ components:
         status:
           type: string
           enum: [Unpaid, Paid, Overdue]
+    LedgerStudent:
+      type: object
+      required: [student_id, full_name, level_enrolled, enrollment_status, enrolled_at, has_ledger]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+          description: Pass to getLedger (`GET /v1/billing/ledgers/{studentId}`).
+        full_name:
+          type: string
+        level_enrolled:
+          type: string
+        enrollment_status:
+          type: string
+          enum: [Active, Inactive, Graduated, Withdrawn]
+          description: Active = Current Students table; the rest = Previous Students.
+        enrolled_at:
+          type: string
+          format: date-time
+        has_ledger:
+          type: boolean
+          description: False when billing has not created the ledger yet.
+        ledger_status:
+          type: string
+          enum: [Open, Partially Paid, Paid, Overdue]
+          description: Null when `has_ledger` is false.
+        balance:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          description: Null when `has_ledger` is false.
+        school_year:
+          type: string
+          description: Null when `has_ledger` is false.
     Ledger:
       type: object
       required: [ledger_id, student_ref_id, total_due, balance, ledger_status, installments]

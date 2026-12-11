@@ -98,6 +98,25 @@ export interface Ledger {
   created_at?: string;
 }
 
+/**
+ * One row of the My Ledger roster (`GET /v1/billing/ledgers/students`).
+ * Staff see every student; an Enrolled Parent sees only their own children.
+ * `enrollment_status === 'Active'` renders in the Current Students table,
+ * the rest in Previous Students. Ledger fields are null when billing has
+ * not created the ledger yet (`has_ledger === false`).
+ */
+export interface LedgerStudent {
+  student_id: string;
+  full_name: string;
+  level_enrolled: string;
+  enrollment_status: EnrollmentStatus;
+  enrolled_at: string;
+  has_ledger: boolean;
+  ledger_status?: LedgerStatus | null;
+  balance?: number | null;
+  school_year?: string | null;
+}
+
 export type PaymentChannel = 'Cash' | 'GCash' | 'Maya' | 'Bank Transfer';
 
 export type VerificationStatus = 'Pending' | 'Verified' | 'Rejected';

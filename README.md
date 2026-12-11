@@ -95,9 +95,15 @@ Principal/Admin/Teacher, and the per-card status dropdown (Principal/Admin only)
 `PATCH /v1/admissions/leads/{lead_id}/status` and moves the card from the server-returned lead.
 Enrollment (P-6.5): `src/pages/Enrollment.tsx` + `src/components/DocUpload.tsx` — lead
 enrollment (`POST /v1/admissions/leads/{lead_id}/enroll`) plus required-docs upload with SAS
-URL retrieval. My Ledger (P-6.6): `src/pages/Ledger.tsx` — role-gated ledger view
-(`GET /v1/billing/ledgers/{studentId}`; a parent's student id is prefilled from the JWT),
-installments table, and the proof-of-payment form (`POST /v1/billing/payments/proof`); the
+URL retrieval. My Ledger (P-6.6): `src/pages/Ledger.tsx` — role-gated ledger view with two
+roster tables: **Current Students** (`enrollment_status = Active`) and **Previous Students**
+(Inactive / Graduated / Withdrawn). Both are fed by the new `GET /v1/billing/ledgers/students`
+(staff — Principal/Admin, Admin/Finance — see every student; an Enrolled Parent sees only
+their own children, resolved server-side from the JWT `oid` via the guardian join), and each
+row shows a ledger summary (school year, balance, status badge). Clicking a row loads that
+student's ledger (`GET /v1/billing/ledgers/{studentId}`) — no UUID input anywhere; students
+whose ledger does not exist yet show a "no ledger" notice. Installments
+table and the proof-of-payment form (`POST /v1/billing/payments/proof`); the
 balance is shown read-only until admin verification (QA-05). Finance views (P-6.7):
 `src/pages/VerifyPayments.tsx` (`/billing/verify`) lists payments via the new staff endpoint
 `GET /v1/billing/payments[?verification_sts=...]` (added to billing-svc as `staff_router` in

@@ -109,6 +109,11 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(enrolled.router)
+    # students_router + me_router first: the literal /v1/billing/ledgers/students
+    # and /v1/billing/ledgers/me paths must be matched before the /{student_id}
+    # UUID route on the same prefix.
+    app.include_router(ledgers.students_router)
+    app.include_router(ledgers.me_router)
     app.include_router(ledgers.router)
     app.include_router(payments.router)
     app.include_router(payments.staff_router)

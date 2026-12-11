@@ -22,6 +22,7 @@ import type {
   LeadEnroll,
   LeadStatus,
   Ledger,
+  LedgerStudent,
   Payment,
   PaymentDecision,
   ProofSubmit,
@@ -153,6 +154,10 @@ export const api = {
 
   // billing
   getLedger: (studentId: string) => apiFetch<Ledger>(`/v1/billing/ledgers/${studentId}`),
+  /** My Ledger roster — every student for staff, own children for parents (no UUID input). */
+  listLedgerStudents: () => apiFetch<LedgerStudent[]>('/v1/billing/ledgers/students'),
+  /** Parent's own child ledger(s) — resolved server-side from the JWT (no UUID input). */
+  getMyLedgers: () => apiFetch<Ledger[]>('/v1/billing/ledgers/me'),
   submitProof: (body: ProofSubmit) =>
     apiFetch<Payment>('/v1/billing/payments/proof', { method: 'POST', body }),
   verifyPayment: (paymentId: string, body: { decision: PaymentDecision }) =>

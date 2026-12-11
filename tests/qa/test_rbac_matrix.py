@@ -1,4 +1,4 @@
-"""QA-11 — RBAC matrix: 5 roles × 17 endpoints across 3 services.
+"""QA-11 — RBAC matrix: 5 roles × 19 endpoints across 3 services.
 
 Verifies the role-based access-control gate on every non-SAS endpoint:
 
@@ -10,13 +10,13 @@ Verifies the role-based access-control gate on every non-SAS endpoint:
 * The single **public** endpoint (POST /v1/admissions/inquiries) requires no
   token and is exercised via the persona cross-product (no auth header).
 
-Endpoint count: **17** non-SAS routes (the SAS document-download route
+Endpoint count: **19** non-SAS routes (the SAS document-download route
 ``GET /v1/admissions/leads/documents/{id}/download`` is excluded — it is a
 blob-URL generator, not a data endpoint, and is covered by the SAS QA item).
 
 Services:
   admissions-svc  → 127.0.0.1:8000  (6 endpoints)
-  billing-svc     → 127.0.0.1:8001  (7 endpoints)
+  billing-svc     → 127.0.0.1:8001  (9 endpoints)
   engagement-svc  → 127.0.0.1:8002  (4 endpoints)
 
 Roles (from ``ppls_core.rbac.Role``):
@@ -61,7 +61,7 @@ ROLES = [
 ]
 
 # ---------------------------------------------------------------------------
-# Endpoint definitions (17 non-SAS routes)
+# Endpoint definitions (19 non-SAS routes)
 # ---------------------------------------------------------------------------
 
 
@@ -99,10 +99,20 @@ ENDPOINTS: list[Endpoint] = [
         "POST", "/v1/admissions/leads/{lead_id}/enroll", "admissions",
         ("principal", "admin_finance"), "leads_enroll",
     ),
-    # --- billing-svc (7) ---
+    # --- billing-svc (9) ---
     Endpoint(
         "GET", "/v1/billing/ledgers/{student_id}", "billing",
         ("principal", "admin_finance", "enrolled_parent"), "ledgers_get",
+    ),
+    Endpoint(
+        # Parent-only "my children" ledger lookup (no student UUID needed).
+        "GET", "/v1/billing/ledgers/me", "billing",
+        ("enrolled_parent",), "ledgers_me",
+    ),
+    Endpoint(
+        # My Ledger roster: all students for staff, own children for parents.
+        "GET", "/v1/billing/ledgers/students", "billing",
+        ("principal", "admin_finance", "enrolled_parent"), "ledgers_students",
     ),
     Endpoint(
         "POST", "/v1/billing/payments/proof", "billing",
