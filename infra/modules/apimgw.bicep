@@ -105,7 +105,7 @@ var policyXml = format('''
       </expose-headers>
     </cors>
     <choose>
-      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/admissions/inquiries&quot;))">
+      <when condition="@(context.Request.OriginalUrl.Path.StartsWith(&quot;/v1/admissions/inquiries&quot;))">
         <rate-limit-by-key calls="10" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
       </when>
     </choose>
@@ -113,17 +113,27 @@ var policyXml = format('''
 {2}
     <!-- Path-based routing: the backends serve the full /v1/<svc>/... paths
          (FastAPI APIRouter prefixes), so set-backend-service only swaps the
-         host and the original path + query are forwarded unchanged. -->
+         host and the original path + query are forwarded unchanged.
+         NOTE: match on OriginalUrl.Path — it always carries the leading
+         slash. Url.Path drops it when the API is served at the gateway
+         root, so StartsWith("/v1/...") would never match and every route
+         would fall through to a 500. The <otherwise> makes any future
+         fall-through a diagnosable 404 instead of a silent 500. -->
     <choose>
-      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/admissions&quot;))">
+      <when condition="@(context.Request.OriginalUrl.Path.StartsWith(&quot;/v1/admissions&quot;))">
         <set-backend-service base-url="{3}" />
       </when>
-      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/billing&quot;))">
+      <when condition="@(context.Request.OriginalUrl.Path.StartsWith(&quot;/v1/billing&quot;))">
         <set-backend-service base-url="{4}" />
       </when>
-      <when condition="@(context.Request.Url.Path.StartsWith(&quot;/v1/engagement&quot;))">
+      <when condition="@(context.Request.OriginalUrl.Path.StartsWith(&quot;/v1/engagement&quot;))">
         <set-backend-service base-url="{5}" />
       </when>
+      <otherwise>
+        <return-response>
+          <set-status code="404" reason="NoRouteConfigured" />
+        </return-response>
+      </otherwise>
     </choose>
   </inbound>
 </policies>
