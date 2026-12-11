@@ -88,6 +88,14 @@ var roleHeaderXml = enableJwtValidation && entraIssuer != ''
 
 // NOTE: Bicep does NOT interpolate ${...} inside ''' multi-line strings, so
 // this template uses format() with positional placeholders instead.
+//
+// The <cors> policy MUST declare <allowed-methods>. Without it APIM only allows
+// GET/POST and answers browser preflight (OPTIONS) requests — including GET
+// preflights — with an empty 200 and NO CORS headers, which the browser rejects
+// as "Failed to fetch" (the dashboard then renders blank). The frontend uses
+// PATCH (lead-status transitions, payment verification, feedback replies), so
+// the method list must cover them. preflight-result-max-age caches the preflight
+// for 10 minutes. Do not remove <allowed-methods>.
 var policyXml = format('''
 <policies>
   <inbound>
@@ -96,6 +104,15 @@ var policyXml = format('''
       <allowed-origins>
 {0}
       </allowed-origins>
+      <allowed-methods preflight-result-max-age="600">
+        <method>GET</method>
+        <method>POST</method>
+        <method>PUT</method>
+        <method>PATCH</method>
+        <method>DELETE</method>
+        <method>HEAD</method>
+        <method>OPTIONS</method>
+      </allowed-methods>
       <allowed-headers>
         <header>content-type</header>
         <header>authorization</header>
