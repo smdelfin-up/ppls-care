@@ -1,1 +1,4 @@
-requests
+# No third-party dependencies: the invoice-due timer uses only the Python
+# standard library (urllib.request). Keeping requirements.txt package-free
+# means the zip deploy needs no build step and the timer registers immediately
+# on any runtime (Windows or Linux Consumption).

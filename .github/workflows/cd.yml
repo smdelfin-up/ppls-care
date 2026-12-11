@@ -111,7 +111,7 @@ jobs:
           if az functionapp show -g "$RESOURCE_GROUP" -n "$APP" --query id -o tsv >/dev/null 2>&1; then
             echo "Function app $APP found; zip-deploying function code."
             (cd infra/functions/invoice-due-timer && zip -r "$RUNNER_TEMP/invoice-due-fn.zip" .)
-            az webapp deploy -g "$RESOURCE_GROUP" -n "$APP" --src-path "$RUNNER_TEMP/invoice-due-fn.zip" --type zip
+            az functionapp deployment source config-zip -g "$RESOURCE_GROUP" -n "$APP" --src "$RUNNER_TEMP/invoice-due-fn.zip"
           else
             echo "Function app $APP not found (deployInvoiceDueTimer off?); skipping zip-deploy."
           fi

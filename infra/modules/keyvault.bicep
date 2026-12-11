@@ -41,7 +41,10 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
       family: 'A'
       name: 'standard'
     }
-    accessPolicies: []
+    // Data-plane authorization uses RBAC (not access policies): service
+    // managed identities (Container Apps, invoice-due Functions) are granted
+    // "Key Vault Secrets User" via role assignments.
+    enableRbacAuthorization: true
     tenantId: subscription().tenantId
   }
 }

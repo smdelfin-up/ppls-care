@@ -1,7 +1,7 @@
 // P-7.6 — Azure Functions timer (InvoiceDue job trigger).
 //
 // Creates:
-//   - A Consumption-plan (Windows Python) Azure Functions app
+//   - A Consumption-plan (Linux Python 3.11) Azure Functions app
 //     `<prefix>-invoice-due` with a timer trigger (default: every 30 minutes).
 //     On each tick it POSTs to
 //     the billing-svc internal endpoint
@@ -63,11 +63,20 @@ var storageName = '${toLower(replace(deploymentName, '-', ''))}invdue'
 // JWT from the External ID app and POSTs to the billing-svc internal
 // endpoint. The `now` field is null (today UTC); `upcoming_days` is set
 // from the module parameter.
+// Reference only — the authoritative source is
+// infra/functions/invoice-due-timer/function_app.py (zip-deployed by CD).
+// Kept in sync: stdlib-only (urllib.request), v2 programming model.
 var functionCode = '''
+import json
 import logging
 import os
+import urllib.error
+import urllib.parse
+import urllib.request
 
-import requests
+import azure.functions as func
+
+logger = logging.getLogger(__name__)
 
 BILLING_ENDPOINT = os.environ.get("BILLING_ENDPOINT", "")
 ENTRA_CLIENT_ID = os.environ.get("ENTRA_CLIENT_ID", "")
@@ -78,43 +87,20 @@ UPCOMING_DAYS = int(os.environ.get("UPCOMING_DAYS", "30"))
 TOKEN_URL = f"https://login.microsoftonline.com/{ENTRA_TENANT_ID}/oauth2/v2.0/token"
 SCOPE = f"{ENTRA_API_AUDIENCE}/.default"
 
-
-def get_token() -> str:
-    """Obtain a client-credentials JWT from the P-7.5 External ID app."""
-    if not ENTRA_CLIENT_ID or not ENTRA_TENANT_ID or not ENTRA_CLIENT_SECRET:
-        raise RuntimeError("ENTRA_CLIENT_ID/ENTRA_TENANT_ID/ENTRA_CLIENT_SECRET not all set")
-    resp = requests.post(
-        TOKEN_URL,
-        data={
-            "grant_type": "client_credentials",
-            "client_id": ENTRA_CLIENT_ID,
-            "client_secret": ENTRA_CLIENT_SECRET,
-            "scope": SCOPE,
-        },
-        timeout=30,
-    )
-    resp.raise_for_status()
-    return resp.json()["access_token"]
+app = func.FunctionApp()
 
 
-def main(mytimer) -> dict:
+@app.timer_trigger(schedule="0 */30 * * * *", arg_name="mytimer", run_once=False)
+def invoice_due_timer(mytimer: func.TimerRequest) -> None:
     if not BILLING_ENDPOINT:
-        logging.warning("BILLING_ENDPOINT not set; skipping invoice-due run.")
-        return {"status": "skipped", "reason": "BILLING_ENDPOINT not set"}
-    try:
-        token = get_token()
-        resp = requests.post(
-            f"{BILLING_ENDPOINT}/v1/billing/jobs/invoice-due/run",
-            headers={"Authorization": f"Bearer {token}"},
-            json={"now": None, "upcoming_days": UPCOMING_DAYS},
-            timeout=60,
-        )
-        resp.raise_for_status()
-        logging.info("invoice-due run: %s", resp.text)
-        return {"status": "ok", "response": resp.json()}
-    except Exception as exc:
-        logging.error("invoice-due run failed: %s", exc)
-        return {"status": "error", "error": str(exc)}
+        logger.warning("BILLING_ENDPOINT not set; skipping invoice-due run.")
+        return
+    if not (ENTRA_CLIENT_ID and ENTRA_TENANT_ID and ENTRA_CLIENT_SECRET):
+        logger.warning("Entra settings incomplete; skipping invoice-due run.")
+        return
+    # ... obtains a client-credentials JWT and POSTs
+    # {BILLING_ENDPOINT}/v1/billing/jobs/invoice-due/run with
+    # {"now": null, "upcoming_days": UPCOMING_DAYS} (see function_app.py).
 '''
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-01-01' = {
@@ -136,27 +122,36 @@ resource appPlan 'Microsoft.Web/serverfarms@2022-03-01' = {
     name: 'Y1'
     tier: 'Dynamic'
   }
-  properties: {}
+  // reserved: true makes this a Linux-capable Consumption plan. Without it the
+  // plan defaults to Windows (reserved: false) and cannot host the Linux app.
+  properties: {
+    reserved: true
+  }
 }
 
 resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
   name: '${deploymentName}-invoice-due'
   location: location
-  kind: 'functionapp'
+  // Linux Functions app: kind must include ',linux', properties.reserved must
+  // be true, and the runtime is declared via siteConfig.linuxFxVersion
+  // (pythonVersion is Windows-only and stays empty on Linux).
+  kind: 'functionapp,linux'
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
     serverFarmId: appPlan.id
+    reserved: true
     siteConfig: {
+      linuxFxVersion: 'PYTHON|3.11'
+      alwaysOn: false
+      minTlsVersion: '1.2'
       appSettings: [
         // FUNCTIONS_EXTENSION_VERSION is required for the Functions host to
         // start; without it the host runtime fails and creating the timer
         // function returns "InternalServerError from host runtime".
         { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
         { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'python' }
-        // Let Oryx install requirements.txt (requests) during zip deploy.
-        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
         { name: 'BILLING_ENDPOINT', value: billingUrl }
         { name: 'ENTRA_CLIENT_ID', value: entraAppClientId }
         { name: 'ENTRA_TENANT_ID', value: entraTenantId }
@@ -168,6 +163,23 @@ resource functionApp 'Microsoft.Web/sites@2022-03-01' = {
         { name: 'AzureWebJobsStorage', value: 'DefaultEndpointsProtocol=https;AccountName=${storage.name};AccountKey=${storage.listKeys().keys[0].value};EndpointSuffix=core.windows.net' }
       ]
     }
+  }
+}
+
+// Grant the Functions managed identity "Key Vault Secrets User" so the
+// ENTRA_CLIENT_SECRET Key Vault reference (above) resolves. Scoped to the
+// resource group (the vault lives in a sibling module, and a role-assignment
+// `scope` needs a resource symbol, not an id string); RBAC must be enabled on
+// the vault (keyvault.bicep sets enableRbacAuthorization: true). Only deployed
+// when a vault name is provided.
+resource kvSecretsUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (keyVaultName != '') {
+  name: guid(functionApp.id, 'kv-secrets-user')
+  scope: resourceGroup()
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6') // Key Vault Secrets User
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    description: 'Invoice-due timer MI reads the Entra client secret from Key Vault'
   }
 }
 
@@ -187,4 +199,5 @@ output schedule string = schedule
 // Reference only — the CD pipeline (P-8.3) zip-deploys the function source
 // from infra/functions/invoice-due-timer/ instead (Bicep cannot inline code).
 output functionCode string = functionCode
-output requirementsText string = 'requests\n'
+// The timer is stdlib-only (urllib.request): requirements.txt has no packages.
+output requirementsText string = ''
