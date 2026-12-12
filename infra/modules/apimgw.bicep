@@ -236,9 +236,276 @@ resource apiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = 
   }
 }
 
+// ---------------------------------------------------------------------------
+// API operations (IaC-managed) — the gateway's published surface.
+//
+// APIM routes requests by API path + the API-level inbound policy above, so an
+// operation is NOT a routing gate (a request to a path with no registered
+// operation still reaches the backend via set-backend-service). Operations ARE
+// the API's documented surface (developer portal + any operation-level policy)
+// and are declared here so a redeploy from IaC reproduces them instead of
+// silently dropping them. This list mirrors openapi/gateway.yaml — the full
+// backend surface (19 operations across the three services).
+//
+// ARM requires every {placeholder} in a urlTemplate to have a matching
+// templateParameters entry ("All template parameters used in the UriTemplate
+// must be defined in the Operation, and vice-versa"), so the parameterized
+// routes below declare them explicitly.
+// ---------------------------------------------------------------------------
+
+// --- admissions-svc ---
+resource opCreateInquiry 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'createInquiry'
+  parent: api
+  properties: {
+    displayName: 'Create Inquiry'
+    method: 'POST'
+    urlTemplate: '/v1/admissions/inquiries'
+    description: 'Public intake form submission (rate-limited 10/min per IP).'
+  }
+}
+
+resource opListLeads 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'listLeads'
+  parent: api
+  properties: {
+    displayName: 'List Leads'
+    method: 'GET'
+    urlTemplate: '/v1/admissions/leads'
+    description: 'Lead pipeline listing (Principal/Admin/Teacher).'
+  }
+}
+
+resource opTransitionLeadStatus 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'transitionLeadStatus'
+  parent: api
+  properties: {
+    displayName: 'Transition Lead Status'
+    method: 'PATCH'
+    urlTemplate: '/v1/admissions/leads/{leadId}/status'
+    description: 'Lead status transition (Principal/Admin).'
+    templateParameters: [
+      {
+        name: 'leadId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opEnrollLead 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'enrollLead'
+  parent: api
+  properties: {
+    displayName: 'Enroll Lead'
+    method: 'POST'
+    urlTemplate: '/v1/admissions/leads/{leadId}/enroll'
+    description: 'Lead-to-student enrollment (Principal/Admin).'
+    templateParameters: [
+      {
+        name: 'leadId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opListStudentBios 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'list-student-bios'
+  parent: api
+  properties: {
+    displayName: 'List Student Bios'
+    method: 'GET'
+    urlTemplate: '/v1/admissions/students'
+    description: 'Student roster; staff see all, parents see own children.'
+  }
+}
+
+resource opListGuardians 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'list-guardians'
+  parent: api
+  properties: {
+    displayName: 'List Guardians'
+    method: 'GET'
+    urlTemplate: '/v1/admissions/guardians'
+    description: 'Guardian roster; staff see all, parents see own record.'
+  }
+}
+
+resource opGetDocSasUrl 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getDocSasUrl'
+  parent: api
+  properties: {
+    displayName: 'Get Doc SAS URL'
+    method: 'GET'
+    urlTemplate: '/v1/admissions/docs/{docId}/sas'
+    description: 'Time-boxed SAS URL for a stored document.'
+    templateParameters: [
+      {
+        name: 'docId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+// --- billing-svc ---
+resource opGetLedger 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getLedger'
+  parent: api
+  properties: {
+    displayName: 'Get Ledger'
+    method: 'GET'
+    urlTemplate: '/v1/billing/ledgers/{studentId}'
+    description: 'Student ledger: installments, discounts, balance, status.'
+    templateParameters: [
+      {
+        name: 'studentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opListLedgerStudents 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'listLedgerStudents'
+  parent: api
+  properties: {
+    displayName: 'List Ledger Students'
+    method: 'GET'
+    urlTemplate: '/v1/billing/ledgers/students'
+    description: 'My Ledger roster; staff see all students, parents own children.'
+  }
+}
+
+resource opGetMyLedgers 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getMyLedgers'
+  parent: api
+  properties: {
+    displayName: 'Get My Ledgers'
+    method: 'GET'
+    urlTemplate: '/v1/billing/ledgers/me'
+    description: 'Parent own child ledger(s), resolved from JWT oid.'
+  }
+}
+
+resource opListPayments 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'listPayments'
+  parent: api
+  properties: {
+    displayName: 'List Payments'
+    method: 'GET'
+    urlTemplate: '/v1/billing/payments'
+    description: 'Payment listing for the verification workflow.'
+  }
+}
+
+resource opSubmitProof 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'submitProof'
+  parent: api
+  properties: {
+    displayName: 'Submit Proof'
+    method: 'POST'
+    urlTemplate: '/v1/billing/payments/proof'
+    description: 'Enrolled Parent proof-of-payment upload.'
+  }
+}
+
+resource opVerifyPayment 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'verifyPayment'
+  parent: api
+  properties: {
+    displayName: 'Verify Payment'
+    method: 'PATCH'
+    urlTemplate: '/v1/billing/payments/{paymentId}/verify'
+    description: 'Principal/Admin payment verification (moves the balance).'
+    templateParameters: [
+      {
+        name: 'paymentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opGetCashFlow 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getCashFlow'
+  parent: api
+  properties: {
+    displayName: 'Get Cash Flow'
+    method: 'GET'
+    urlTemplate: '/v1/billing/cashflow'
+    description: 'Verified collections minus expenses over a date window.'
+  }
+}
+
+// --- engagement-svc ---
+resource opListAnnouncements 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'listAnnouncements'
+  parent: api
+  properties: {
+    displayName: 'List Announcements'
+    method: 'GET'
+    urlTemplate: '/v1/engagement/announcements'
+    description: 'Announcements; parents scoped by student level.'
+  }
+}
+
+resource opPublishAnnouncement 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'publishAnnouncement'
+  parent: api
+  properties: {
+    displayName: 'Publish Announcement'
+    method: 'POST'
+    urlTemplate: '/v1/engagement/announcements'
+    description: 'Staff announcement publication.'
+  }
+}
+
+resource opListFeedback 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'listFeedback'
+  parent: api
+  properties: {
+    displayName: 'List Feedback'
+    method: 'GET'
+    urlTemplate: '/v1/engagement/feedback'
+    description: 'Parent feedback listing.'
+  }
+}
+
+resource opSubmitFeedback 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'submitFeedback'
+  parent: api
+  properties: {
+    displayName: 'Submit Feedback'
+    method: 'POST'
+    urlTemplate: '/v1/engagement/feedback'
+    description: 'Enrolled Parent feedback submission.'
+  }
+}
+
+resource opReplyFeedback 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'replyFeedback'
+  parent: api
+  properties: {
+    displayName: 'Reply Feedback'
+    method: 'PATCH'
+    urlTemplate: '/v1/engagement/feedback/{feedbackId}'
+    description: 'Staff reply to parent feedback.'
+    templateParameters: [
+      {
+        name: 'feedbackId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
 output apimServiceName string = apim.name
 output apimServiceId string = apim.id
-output gatewayUrl string = 'https://${deploymentName}-apim.${location}.azure-api.net'
+// The platform assigns the gateway URL as https://<name>.azure-api.net (no
+// region segment); verified against `az apim show` gatewayUrl.
+output gatewayUrl string = 'https://${deploymentName}-apim.azure-api.net'
 output apiId string = api.id
 output apiName string = api.name
 output backends array = [
