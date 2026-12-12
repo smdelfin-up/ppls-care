@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { StudentBio } from '../api/types';
 import { useRequireRole } from '../auth/AuthContext';
+import StudentPhotos from '../components/StudentPhotos';
 
 /**
  * Student Bios — the student roster with profile (bio) data.
@@ -158,6 +159,7 @@ export default function StudentBios() {
               )}
             </div>
           </div>
+          <StudentPhotos studentId={selected.student_id} canUpload={!isParent} />
         </section>
       )}
 
@@ -175,7 +177,8 @@ export default function StudentBios() {
                   <th className="py-2 pr-4">Level</th>
                   <th className="py-2 pr-4">Status</th>
                   <th className="py-2 pr-4">Enrolled</th>
-                  <th className="py-2">Guardian</th>
+                  <th className="py-2 pr-4">Guardian</th>
+                  <th className="py-2">Photos</th>
                 </tr>
               </thead>
               <tbody>
@@ -200,11 +203,29 @@ export default function StudentBios() {
                     <td className="py-2 pr-4 text-slate-700">
                       {new Date(bio.enrolled_at).toLocaleDateString()}
                     </td>
-                    <td className="py-2 text-slate-700">
+                    <td className="py-2 pr-4 text-slate-700">
                       {bio.guardian_full_name}{' '}
                       <span className="text-xs text-slate-500">
                         ({bio.guardian_relationship})
                       </span>
+                    </td>
+                    <td className="py-2 text-xs">
+                      {bio.has_headshot || bio.has_fullbody ? (
+                        <span className="flex flex-wrap gap-1">
+                          {bio.has_headshot && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">
+                              Headshot
+                            </span>
+                          )}
+                          {bio.has_fullbody && (
+                            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-800">
+                              Full body
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">None</span>
+                      )}
                     </td>
                   </tr>
                 ))}

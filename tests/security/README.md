@@ -66,6 +66,7 @@ docker run -d --name ppls-pg -p 5432:5432 \
 # Seed schema
 for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
          infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql \
+         infra/db/007_guardian_home_address.sql infra/db/008_student_photos.sql \
          infra/db/004_roles.sql; do
   docker exec -i ppls-pg psql -U ppls -d ppls_care -v ON_ERROR_STOP=1 < "$f"
 done

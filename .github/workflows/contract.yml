@@ -68,7 +68,7 @@ jobs:
         run: |
           for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
                    infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql \
-                   infra/db/007_guardian_home_address.sql; do
+                   infra/db/007_guardian_home_address.sql infra/db/008_student_photos.sql; do
             psql -h localhost -U ppls -d ppls_care -v ON_ERROR_STOP=1 -f "$f"
           done
 

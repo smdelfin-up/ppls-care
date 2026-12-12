@@ -181,6 +181,31 @@ class StudentBioOut(BaseModel):
     guardian_mobile_no: str
     guardian_email: str
     guardian_home_address: str | None = None
+    has_headshot: bool = False
+    has_fullbody: bool = False
+
+
+class StudentPhotoUrlsOut(BaseModel):
+    """GET /v1/admissions/students/{studentId}/photos response.
+
+    Read-only Azure Blob SAS URLs (~1 hour validity) for the student's
+    headshot and full-body photos; ``null`` when that photo is not on file
+    (008_student_photos.sql). SAS generation is a pure local computation —
+    no Azure network call is made.
+    """
+
+    headshot_url: str | None = None
+    fullbody_url: str | None = None
+    expires_at: datetime
+
+
+class StudentPhotoUploadOut(BaseModel):
+    """POST /v1/admissions/students/{studentId}/photos response."""
+
+    student_id: UUID
+    photo_type: str
+    file_path: str
+    file_size: int
 
 
 class GuardianChildOut(BaseModel):

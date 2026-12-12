@@ -35,6 +35,9 @@ infra/modules/*.json
 infra/deploy/pg_probe.py
 infra/deploy/pg_probe2.py
 
+# Local APIM diagnostic dump (operation listing pulled from the live API)
+apim_live_ops.json
+
 # IDE / OS
 .vs/
 .idea/

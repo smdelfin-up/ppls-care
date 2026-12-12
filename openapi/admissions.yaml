@@ -54,6 +54,92 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/admissions/students/{studentId}/photos:
+    get:
+      tags: [students]
+      operationId: getStudentPhotos
+      summary: Get a student's photo SAS URLs (headshot + full body)
+      description: |
+        Returns short-lived (~1 hour) read-only Azure Blob SAS URLs for the
+        student's headshot and full-body photos (`null` when that photo is
+        not on file). Staff (Principal/Admin, Admin/Finance) may fetch any
+        student; an Enrolled Parent only their own children (guardian join
+        on the JWT `oid`) — a parent asking for another family's student
+        gets 404, same as if the student did not exist.
+      x-roles: [Principal/Admin, Admin/Finance, Enrolled Parent]
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Photo SAS URLs for the student (nulls when not on file).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentPhotoUrls'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Student not found (or not visible to the caller).
+    post:
+      tags: [students]
+      operationId: uploadStudentPhoto
+      summary: Upload or replace a student photo (headshot or full body)
+      description: |
+        Staff-only (Principal/Admin, Admin/Finance). Multipart upload of a
+        headshot or full-body photo (`photo_type` query param, max 5 MB,
+        `image/jpeg`, `image/png`, or `image/webp`). The file is stored in
+        the private `ppls-docs` container under `students/{studentId}/...`
+        and the matching `admissions.students` path column is updated
+        (re-uploading a slot replaces it). Validation runs before the blob
+        store is touched, so invalid uploads never create orphan blobs.
+      x-roles: [Principal/Admin, Admin/Finance]
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: photo_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [headshot, fullbody]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Image file (jpeg/png/webp, max 5 MB).
+      responses:
+        '201':
+          description: Photo stored and the student row updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentPhotoUpload'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Student not found.
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /v1/admissions/guardians:
     get:
       tags: [guardians]
@@ -452,6 +538,44 @@ components:
         guardian_home_address:
           type: [string, 'null']
           description: Guardian's home address (nullable until captured).
+        has_headshot:
+          type: boolean
+          description: True when a headshot photo is on file (008 migration).
+        has_fullbody:
+          type: boolean
+          description: True when a full-body photo is on file (008 migration).
+    StudentPhotoUrls:
+      type: object
+      required: [expires_at]
+      properties:
+        headshot_url:
+          type: [string, 'null']
+          format: uri
+          description: Read-only Blob SAS URL for the headshot (null when not on file).
+        fullbody_url:
+          type: [string, 'null']
+          format: uri
+          description: Read-only Blob SAS URL for the full-body photo (null when not on file).
+        expires_at:
+          type: string
+          format: date-time
+          description: SAS expiry (~1 hour from issuance).
+    StudentPhotoUpload:
+      type: object
+      required: [student_id, photo_type, file_path, file_size]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        photo_type:
+          type: string
+          enum: [headshot, fullbody]
+        file_path:
+          type: string
+          description: blob:// URI of the stored photo.
+        file_size:
+          type: integer
+          description: Stored byte count.
     Guardian:
       type: object
       required:

@@ -83,6 +83,32 @@ export interface StudentBio {
   guardian_email: string;
   /** Guardian's home address; null until captured (007 migration). */
   guardian_home_address?: string | null;
+  /** True when a headshot photo is on file (008 migration). */
+  has_headshot?: boolean;
+  /** True when a full-body photo is on file (008 migration). */
+  has_fullbody?: boolean;
+}
+
+/** Photo slot keys for the student photos endpoints (008 migration). */
+export type StudentPhotoType = 'headshot' | 'fullbody';
+
+/**
+ * `GET /v1/admissions/students/{studentId}/photos` response — read-only
+ * SAS URLs (~1 hour validity) for the student's photos; null when that
+ * photo is not on file.
+ */
+export interface StudentPhotos {
+  headshot_url?: string | null;
+  fullbody_url?: string | null;
+  expires_at: string;
+}
+
+/** `POST /v1/admissions/students/{studentId}/photos` response. */
+export interface StudentPhotoUploadResult {
+  student_id: string;
+  photo_type: StudentPhotoType;
+  file_path: string;
+  file_size: number;
 }
 
 /**

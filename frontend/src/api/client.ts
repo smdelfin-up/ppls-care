@@ -30,6 +30,9 @@ import type {
   SasUrl,
   Student,
   StudentBio,
+  StudentPhotoType,
+  StudentPhotoUploadResult,
+  StudentPhotos,
   VerificationStatus,
 } from './types';
 
@@ -155,6 +158,16 @@ export const api = {
     }),
   /** Student Bios roster — bio + guardian details; every student for staff, own children for parents. */
   listStudentBios: () => apiFetch<StudentBio[]>('/v1/admissions/students'),
+  /** Student photos — read-only SAS URLs (~1 h) for headshot + full body; nulls when not on file. */
+  getStudentPhotos: (studentId: string) =>
+    apiFetch<StudentPhotos>(`/v1/admissions/students/${studentId}/photos`),
+  /** Upload/replace a student photo (staff only; jpeg/png/webp, max 5 MB). */
+  uploadStudentPhoto: (form: FormData, params: { studentId: string; photoType: StudentPhotoType }) =>
+    apiFetch<StudentPhotoUploadResult>(`/v1/admissions/students/${params.studentId}/photos`, {
+      method: 'POST',
+      body: form,
+      query: { photo_type: params.photoType },
+    }),
   /** Guardians roster — contact details + enrolled children; all guardians for staff, own record for parents. */
   listGuardians: () => apiFetch<Guardian[]>('/v1/admissions/guardians'),
 
