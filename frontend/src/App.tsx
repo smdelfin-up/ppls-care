@@ -14,6 +14,7 @@ import CashFlow from './pages/CashFlow';
 import Announcements from './pages/Announcements';
 import Feedback from './pages/Feedback';
 import StudentBios from './pages/StudentBios';
+import Guardians from './pages/Guardians';
 import { ROLES, type Role } from './types/roles';
 
 /**
@@ -94,6 +95,8 @@ function StaffApp() {
             <Enrollment />
           ) : current.path === '/students' ? (
             <StudentBios />
+          ) : current.path === '/guardians' ? (
+            <Guardians />
           ) : current.path === '/billing/ledger' ? (
             <LedgerPage />
           ) : current.path === '/billing/verify' ? (

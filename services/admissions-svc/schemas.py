@@ -174,6 +174,34 @@ class StudentBioOut(BaseModel):
     guardian_email: str
 
 
+class GuardianChildOut(BaseModel):
+    """One enrolled child of a guardian (Guardians roster)."""
+
+    student_id: UUID
+    full_name: str
+    level_enrolled: str
+    enrollment_status: EnrollmentStatus
+
+
+class GuardianOut(BaseModel):
+    """GET /v1/admissions/guardians response item (Guardians roster).
+
+    One row per guardian the caller may view: staff (Principal/Admin,
+    Admin/Finance) see every guardian; an Enrolled Parent sees only their
+    own guardian record (guardian join on the JWT ``oid``). Contact fields
+    come from ``admissions.guardians``; ``children`` lists the guardian's
+    enrolled students (empty when none).
+    """
+
+    guardian_id: UUID
+    full_name: str
+    mobile_no: str
+    email: str
+    relationship: str
+    created_at: datetime
+    children: list[GuardianChildOut]
+
+
 class SasUrlOut(BaseModel):
     """GET /v1/admissions/docs/{docId}/sas response."""
 

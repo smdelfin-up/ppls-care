@@ -81,6 +81,32 @@ export interface StudentBio {
   guardian_email: string;
 }
 
+/**
+ * One enrolled child of a guardian (`GET /v1/admissions/guardians`).
+ */
+export interface GuardianChild {
+  student_id: string;
+  full_name: string;
+  level_enrolled: string;
+  enrollment_status: EnrollmentStatus;
+}
+
+/**
+ * One row of the Guardians roster (`GET /v1/admissions/guardians`).
+ * Staff (Principal/Admin, Admin/Finance) see every guardian; an Enrolled
+ * Parent sees only their own guardian record. `children` lists the
+ * guardian's enrolled students (empty when none).
+ */
+export interface Guardian {
+  guardian_id: string;
+  full_name: string;
+  mobile_no: string;
+  email: string;
+  relationship: string;
+  created_at: string;
+  children: GuardianChild[];
+}
+
 export interface SasUrl {
   url: string;
   expires_at: string;

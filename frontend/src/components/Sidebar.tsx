@@ -37,6 +37,11 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['principal', 'admin_finance', 'enrolled_parent'],
   },
   {
+    label: 'Guardians',
+    path: '/guardians',
+    roles: ['principal', 'admin_finance', 'enrolled_parent'],
+  },
+  {
     label: 'Announcements',
     path: '/announcements',
     roles: ['principal', 'admin_finance', 'teacher', 'enrolled_parent'],

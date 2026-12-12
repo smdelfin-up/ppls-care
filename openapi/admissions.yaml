@@ -24,6 +24,8 @@ tags:
     description: Student document access via short-lived SAS URLs
   - name: students
     description: Student bios roster (Student Bios module)
+  - name: guardians
+    description: Guardians roster (Guardians module)
 paths:
   /v1/admissions/students:
     get:
@@ -47,6 +49,32 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/StudentBio'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admissions/guardians:
+    get:
+      tags: [guardians]
+      operationId: listGuardians
+      summary: List guardians with their children (Guardians module)
+      description: |
+        The Guardians roster: every guardian for staff (Principal/Admin,
+        Admin/Finance); only the caller's own guardian record for an Enrolled
+        Parent (guardian join on the JWT `oid`). Each row carries the
+        guardian's contact details (`full_name`, `relationship`, `mobile_no`,
+        `email`) plus their enrolled children (`children` — name, level,
+        enrollment status; empty when none).
+      x-roles: [Principal/Admin, Admin/Finance, Enrolled Parent]
+      responses:
+        '200':
+          description: Guardians visible to the caller, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Guardian'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -415,3 +443,50 @@ components:
           type: string
         guardian_email:
           type: string
+    Guardian:
+      type: object
+      required:
+        - guardian_id
+        - full_name
+        - mobile_no
+        - email
+        - relationship
+        - created_at
+        - children
+      properties:
+        guardian_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        mobile_no:
+          type: string
+        email:
+          type: string
+        relationship:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/GuardianChild'
+    GuardianChild:
+      type: object
+      required:
+        - student_id
+        - full_name
+        - level_enrolled
+        - enrollment_status
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        level_enrolled:
+          type: string
+        enrollment_status:
+          type: string
+          enum: [Active, Inactive, Graduated, Withdrawn]

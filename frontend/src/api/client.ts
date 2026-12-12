@@ -17,6 +17,7 @@ import type {
   FeedbackCreate,
   FeedbackOut,
   FeedbackReply,
+  Guardian,
   InquiryCreate,
   Lead,
   LeadEnroll,
@@ -154,6 +155,8 @@ export const api = {
     }),
   /** Student Bios roster — bio + guardian details; every student for staff, own children for parents. */
   listStudentBios: () => apiFetch<StudentBio[]>('/v1/admissions/students'),
+  /** Guardians roster — contact details + enrolled children; all guardians for staff, own record for parents. */
+  listGuardians: () => apiFetch<Guardian[]>('/v1/admissions/guardians'),
 
   // billing
   getLedger: (studentId: string) => apiFetch<Ledger>(`/v1/billing/ledgers/${studentId}`),
