@@ -189,7 +189,8 @@ paths:
       description: |
         Creates `guardians` + `students` (status `Active`) rows, sets the lead
         to `Enrolled`, and emits the `StudentEnrolled` event consumed by
-        billing-svc to initialize the student ledger.
+        billing-svc to initialize the student ledger. The guardian's optional
+        `home_address` is stored on the `guardians` row.
       x-roles: [Principal/Admin, Admin/Finance]
       parameters:
         - $ref: '#/components/parameters/LeadId'
@@ -351,6 +352,10 @@ components:
             relationship:
               type: string
               default: Parent
+            home_address:
+              type: [string, 'null']
+              maxLength: 250
+              description: Guardian's home address (optional; null/omitted until captured).
         student:
           type: object
           required: [full_name, dob]

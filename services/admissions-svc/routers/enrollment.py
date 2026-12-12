@@ -59,9 +59,11 @@ async def enroll_lead(
                 text(
                     """
                     INSERT INTO admissions.guardians
-                        (entra_user_id, full_name, mobile_no, email, relationship)
+                        (entra_user_id, full_name, mobile_no, email, relationship,
+                         home_address)
                     VALUES
-                        (:entra_user_id, :full_name, :mobile_no, :email, :relationship)
+                        (:entra_user_id, :full_name, :mobile_no, :email, :relationship,
+                         :home_address)
                     RETURNING guardian_id
                     """
                 ),
@@ -71,6 +73,7 @@ async def enroll_lead(
                     "mobile_no": payload.guardian.mobile_no,
                     "email": payload.guardian.email,
                     "relationship": payload.guardian.relationship,
+                    "home_address": payload.guardian.home_address,
                 },
             )
         ).scalar_one()

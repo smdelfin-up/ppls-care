@@ -119,6 +119,14 @@ class GuardianIn(BaseModel):
     mobile_no: str
     email: str
     relationship: str = "Parent"
+    home_address: str | None = Field(
+        default=None,
+        max_length=250,
+        description=(
+            "Guardian's home address (optional; admissions.guardians."
+            "home_address, VARCHAR(250))."
+        ),
+    )
 
 
 class StudentIn(BaseModel):

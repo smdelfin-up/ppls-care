@@ -33,6 +33,7 @@ export default function Enrollment() {
   const [mobileNo, setMobileNo] = useState('');
   const [email, setEmail] = useState('');
   const [relationship, setRelationship] = useState('Parent');
+  const [homeAddress, setHomeAddress] = useState('');
   const [studentName, setStudentName] = useState('');
   const [dob, setDob] = useState('');
   const [levelEnrolled, setLevelEnrolled] = useState('');
@@ -86,6 +87,7 @@ export default function Enrollment() {
           mobile_no: mobileNo,
           email,
           relationship,
+          home_address: homeAddress.trim() ? homeAddress.trim() : null,
         },
         student: { full_name: studentName, dob },
         level_enrolled: levelEnrolled,
@@ -186,6 +188,17 @@ export default function Enrollment() {
                   type="text"
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
+                  className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm"
+                />
+              </label>
+              <label className="block text-sm text-slate-700 sm:col-span-2">
+                Home address <span className="text-slate-400">(optional)</span>
+                <textarea
+                  value={homeAddress}
+                  onChange={(e) => setHomeAddress(e.target.value)}
+                  maxLength={250}
+                  rows={2}
+                  placeholder="House no., street, barangay, city/municipality"
                   className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm"
                 />
               </label>

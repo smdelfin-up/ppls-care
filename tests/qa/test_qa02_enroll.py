@@ -3,6 +3,9 @@
 Acceptance items (openapi/admissions.yaml, POST /v1/admissions/leads/{id}/enroll):
 
 * enrolling a lead creates a student with ``enrollment_status = 'Active'``;
+* the guardian's optional ``home_address`` is captured on the ``guardians``
+  row (surfaces as ``guardian_home_address`` on the Student Bios roster) and
+  an over-long address is rejected with 422;
 * the ``admissions.student.enrolled`` (StudentEnrolled) event is emitted with the
   correct payload (student/lead/guardian ids, level, school year, status) and
   subject ``/admissions/students/{student_id}``;
@@ -51,6 +54,7 @@ ENROLL = {
         "full_name": "QA Guardian",
         "mobile_no": "09170000002",
         "email": "qa.guardian@example.com",
+        "home_address": "12 QA Street, Bagong Ilog, Pasig City",
     },
     "student": {"full_name": "QA Student", "dob": "2018-05-01"},
     "level_enrolled": "Kinder 1",
@@ -207,3 +211,35 @@ def test_enroll_creates_active_student_and_emits_student_enrolled() -> None:
     assert data["school_year"] == ENROLL["school_year"]
     assert data["enrollment_status"] == "Active"
     assert data["enrolled_at"]
+
+    # The captured guardian home address is persisted on the guardians row and
+    # surfaces on the Student Bios roster (GET /v1/admissions/students).
+    r = requests.get(
+        f"{BASE_URL}/v1/admissions/students",
+        headers={"Authorization": f"Bearer {_principal_token()}"},
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    roster = r.json()["data"]
+    row = next(
+        (s for s in roster if s["student_id"] == str(student_id)),
+        None,
+    )
+    assert row is not None, "enrolled student missing from Student Bios roster"
+    assert row["guardian_home_address"] == ENROLL["guardian"]["home_address"]
+
+
+def test_enroll_rejects_oversized_home_address() -> None:
+    """QA-02: a home_address over 250 chars is rejected with 422 (no insert)."""
+    lead_id = _create_lead()
+    headers = {
+        "Authorization": f"Bearer {_principal_token()}",
+        "Idempotency-Key": str(uuid.uuid4()),
+    }
+    payload = json.loads(json.dumps(ENROLL))  # deep copy
+    payload["guardian"]["home_address"] = "x" * 251
+    r = _post(f"/v1/admissions/leads/{lead_id}/enroll", payload, headers)
+    assert r.status_code == 422, r.text
+    body = r.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "VALIDATION_ERROR"

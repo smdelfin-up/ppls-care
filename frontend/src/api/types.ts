@@ -35,6 +35,8 @@ export interface GuardianInput {
   mobile_no: string;
   email: string;
   relationship?: string;
+  /** Optional home address captured at enrollment (nullable, max 250 chars). */
+  home_address?: string | null;
 }
 
 export interface StudentInput {
