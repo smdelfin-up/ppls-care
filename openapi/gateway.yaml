@@ -21,6 +21,8 @@ tags:
   description: Enrollment (staff)
 - name: docs
   description: Student document access via short-lived SAS URLs
+- name: students
+  description: Student bios roster (Student Bios module)
 - name: ledgers
   description: Student ledger reads
 - name: payments
@@ -96,6 +98,35 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Ledger'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admissions/students:
+    get:
+      tags:
+      - students
+      operationId: listStudentBios
+      summary: List students with their bio (Student Bios module)
+      description: 'The Student Bios roster: every student for staff (Principal/Admin,
+        Admin/Finance); only the caller''s own children for an Enrolled Parent
+        (guardian join on the JWT `oid`). Each row carries the student''s bio
+        (`full_name`, `dob`, `level_enrolled`, `enrollment_status`,
+        `enrolled_at`) plus the guardian''s contact details (`guardian_full_name`,
+        `guardian_relationship`, `guardian_mobile_no`, `guardian_email`).'
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      - Enrolled Parent
+      responses:
+        '200':
+          description: Students visible to the caller, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentBio'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -812,6 +843,49 @@ components:
         enrolled_at:
           type: string
           format: date-time
+    StudentBio:
+      type: object
+      required:
+      - student_id
+      - full_name
+      - dob
+      - level_enrolled
+      - enrollment_status
+      - enrolled_at
+      - guardian_full_name
+      - guardian_relationship
+      - guardian_mobile_no
+      - guardian_email
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        dob:
+          type: string
+          format: date
+          description: Student's date of birth (bio).
+        level_enrolled:
+          type: string
+        enrollment_status:
+          type: string
+          enum:
+          - Active
+          - Inactive
+          - Graduated
+          - Withdrawn
+        enrolled_at:
+          type: string
+          format: date-time
+        guardian_full_name:
+          type: string
+        guardian_relationship:
+          type: string
+        guardian_mobile_no:
+          type: string
+        guardian_email:
+          type: string
     SasUrl:
       type: object
       required:

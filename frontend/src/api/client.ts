@@ -28,6 +28,7 @@ import type {
   ProofSubmit,
   SasUrl,
   Student,
+  StudentBio,
   VerificationStatus,
 } from './types';
 
@@ -151,6 +152,8 @@ export const api = {
       body: form,
       query: { guardian_id: params.guardian_id, doc_type: params.doc_type },
     }),
+  /** Student Bios roster — bio + guardian details; every student for staff, own children for parents. */
+  listStudentBios: () => apiFetch<StudentBio[]>('/v1/admissions/students'),
 
   // billing
   getLedger: (studentId: string) => apiFetch<Ledger>(`/v1/billing/ledgers/${studentId}`),

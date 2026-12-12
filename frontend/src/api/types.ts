@@ -62,6 +62,25 @@ export interface Student {
   enrolled_at?: string;
 }
 
+/**
+ * One row of the Student Bios roster (`GET /v1/admissions/students`).
+ * Staff (Principal/Admin, Admin/Finance) see every student; an Enrolled
+ * Parent sees only their own children. Bio fields describe the student;
+ * the guardian fields come from the joined `admissions.guardians` row.
+ */
+export interface StudentBio {
+  student_id: string;
+  full_name: string;
+  dob: string;
+  level_enrolled: string;
+  enrollment_status: EnrollmentStatus;
+  enrolled_at: string;
+  guardian_full_name: string;
+  guardian_relationship: string;
+  guardian_mobile_no: string;
+  guardian_email: string;
+}
+
 export interface SasUrl {
   url: string;
   expires_at: string;

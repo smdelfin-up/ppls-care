@@ -19,7 +19,7 @@ from ppls_core.blobs import BlobDocumentStore
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
-from routers import enrollment, inquiries, leads
+from routers import enrollment, inquiries, leads, students
 
 SERVICE_NAME = "admissions-svc"
 SERVICE_VERSION = "1.0.0"
@@ -106,6 +106,7 @@ def create_app() -> FastAPI:
     app.include_router(inquiries.router)
     app.include_router(leads.router)
     app.include_router(enrollment.router)
+    app.include_router(students.router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -152,6 +152,28 @@ class StudentOut(BaseModel):
     enrolled_at: datetime
 
 
+class StudentBioOut(BaseModel):
+    """GET /v1/admissions/students response item (Student Bios roster).
+
+    One row per student the caller may view: staff (Principal/Admin,
+    Admin/Finance) see every student; an Enrolled Parent sees only their
+    own children (guardian join on the JWT ``oid``). Bio fields come from
+    ``admissions.students``; the guardian fields come from the joined
+    ``admissions.guardians`` row.
+    """
+
+    student_id: UUID
+    full_name: str
+    dob: date
+    level_enrolled: str
+    enrollment_status: EnrollmentStatus
+    enrolled_at: datetime
+    guardian_full_name: str
+    guardian_relationship: str
+    guardian_mobile_no: str
+    guardian_email: str
+
+
 class SasUrlOut(BaseModel):
     """GET /v1/admissions/docs/{docId}/sas response."""
 

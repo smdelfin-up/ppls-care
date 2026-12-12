@@ -1,4 +1,4 @@
-"""QA-11 — RBAC matrix: 5 roles × 19 endpoints across 3 services.
+"""QA-11 — RBAC matrix: 5 roles × 20 endpoints across 3 services.
 
 Verifies the role-based access-control gate on every non-SAS endpoint:
 
@@ -10,12 +10,12 @@ Verifies the role-based access-control gate on every non-SAS endpoint:
 * The single **public** endpoint (POST /v1/admissions/inquiries) requires no
   token and is exercised via the persona cross-product (no auth header).
 
-Endpoint count: **19** non-SAS routes (the SAS document-download route
+Endpoint count: **20** non-SAS routes (the SAS document-download route
 ``GET /v1/admissions/leads/documents/{id}/download`` is excluded — it is a
 blob-URL generator, not a data endpoint, and is covered by the SAS QA item).
 
 Services:
-  admissions-svc  → 127.0.0.1:8000  (6 endpoints)
+  admissions-svc  → 127.0.0.1:8000  (7 endpoints)
   billing-svc     → 127.0.0.1:8001  (9 endpoints)
   engagement-svc  → 127.0.0.1:8002  (4 endpoints)
 
@@ -75,8 +75,13 @@ class Endpoint:
 
 
 ENDPOINTS: list[Endpoint] = [
-    # --- admissions-svc (6) ---
+    # --- admissions-svc (7) ---
     Endpoint("POST", "/v1/admissions/inquiries", "admissions", (), "inquiries"),
+    Endpoint(
+        # Student Bios roster: all students for staff, own children for parents.
+        "GET", "/v1/admissions/students", "admissions",
+        ("principal", "admin_finance", "enrolled_parent"), "students_bios",
+    ),
     Endpoint(
         "GET", "/v1/admissions/leads", "admissions",
         # openapi/admissions.yaml x-roles for listLeads includes Teacher
