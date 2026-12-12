@@ -36,15 +36,22 @@ BEGIN;
 -- G1 is the "dev parent": entra_user_id 'dev-user' matches the default dev
 -- token oid, so the Ledger + payment-proof screens work without extra claims.
 -- ---------------------------------------------------------------------------
+-- home_address (007_guardian_home_address.sql) is included so fresh databases
+-- get the demo addresses at insert time; on existing databases the 007 backfill
+-- UPDATE fills them (this INSERT is a no-op there via ON CONFLICT DO NOTHING).
 INSERT INTO admissions.guardians
-    (guardian_id, entra_user_id, full_name, mobile_no, email, relationship, created_at)
+    (guardian_id, entra_user_id, full_name, mobile_no, email, relationship,
+     home_address, created_at)
 VALUES
     ('00000000-0000-4000-8000-000000000001', 'dev-user', 'Maria Santos',
-     '09171234567', 'maria.santos@example.com', 'Mother', '2026-05-20 08:00:00+08'),
+     '09171234567', 'maria.santos@example.com', 'Mother',
+     '12 Sampaguita St., Bagong Ilog, Pasig City', '2026-05-20 08:00:00+08'),
     ('00000000-0000-4000-8000-000000000002', 'entra-ramon-cruz-002', 'Ramon Cruz',
-     '09182345678', 'ramon.cruz@example.com', 'Father', '2026-05-21 08:00:00+08'),
+     '09182345678', 'ramon.cruz@example.com', 'Father',
+     '48 Mabini Ave., Santa Ana, Pasig City', '2026-05-21 08:00:00+08'),
     ('00000000-0000-4000-8000-000000000003', 'entra-liza-reyes-003', 'Liza Reyes',
-     '09193456789', 'liza.reyes@example.com', 'Guardian', '2026-05-22 08:00:00+08')
+     '09193456789', 'liza.reyes@example.com', 'Guardian',
+     '7 Gumamela St., Maybunga, Pasig City', '2026-05-22 08:00:00+08')
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------

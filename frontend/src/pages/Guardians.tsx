@@ -118,6 +118,12 @@ export default function Guardians() {
               <p className="mt-1 break-all text-sm font-medium">{selected.email}</p>
             </div>
             <div className="rounded border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs uppercase tracking-wide text-slate-500">Home Address</p>
+              <p className="mt-1 text-sm font-medium">
+                {selected.home_address ?? <span className="text-slate-400">Not on file</span>}
+              </p>
+            </div>
+            <div className="rounded border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs uppercase tracking-wide text-slate-500">Children</p>
               <p className="mt-1 text-lg font-semibold">{selected.children.length}</p>
               <p className="text-xs text-slate-500">
@@ -169,6 +175,7 @@ export default function Guardians() {
                   <th className="py-2 pr-4">Relationship</th>
                   <th className="py-2 pr-4">Mobile</th>
                   <th className="py-2 pr-4">Email</th>
+                  <th className="py-2 pr-4">Home Address</th>
                   <th className="py-2">Children</th>
                 </tr>
               </thead>
@@ -185,6 +192,9 @@ export default function Guardians() {
                     <td className="py-2 pr-4 text-slate-700">{guardian.relationship}</td>
                     <td className="py-2 pr-4 text-slate-700">{guardian.mobile_no}</td>
                     <td className="py-2 pr-4 text-slate-700">{guardian.email}</td>
+                    <td className="py-2 pr-4 text-slate-700">
+                      {guardian.home_address ?? <span className="text-slate-400">—</span>}
+                    </td>
                     <td className="py-2 text-slate-700">
                       {guardian.children.length === 0
                         ? '—'

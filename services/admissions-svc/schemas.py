@@ -158,8 +158,8 @@ class StudentBioOut(BaseModel):
     One row per student the caller may view: staff (Principal/Admin,
     Admin/Finance) see every student; an Enrolled Parent sees only their
     own children (guardian join on the JWT ``oid``). Bio fields come from
-    ``admissions.students``; the guardian fields come from the joined
-    ``admissions.guardians`` row.
+    ``admissions.students``; the guardian fields (including the guardian's
+    home address) come from the joined ``admissions.guardians`` row.
     """
 
     student_id: UUID
@@ -172,6 +172,7 @@ class StudentBioOut(BaseModel):
     guardian_relationship: str
     guardian_mobile_no: str
     guardian_email: str
+    guardian_home_address: str | None = None
 
 
 class GuardianChildOut(BaseModel):
@@ -189,8 +190,9 @@ class GuardianOut(BaseModel):
     One row per guardian the caller may view: staff (Principal/Admin,
     Admin/Finance) see every guardian; an Enrolled Parent sees only their
     own guardian record (guardian join on the JWT ``oid``). Contact fields
-    come from ``admissions.guardians``; ``children`` lists the guardian's
-    enrolled students (empty when none).
+    (including ``home_address``, nullable until captured) come from
+    ``admissions.guardians``; ``children`` lists the guardian's enrolled
+    students (empty when none).
     """
 
     guardian_id: UUID
@@ -198,6 +200,7 @@ class GuardianOut(BaseModel):
     mobile_no: str
     email: str
     relationship: str
+    home_address: str | None = None
     created_at: datetime
     children: list[GuardianChildOut]
 

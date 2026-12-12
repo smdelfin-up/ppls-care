@@ -115,7 +115,8 @@ paths:
         (guardian join on the JWT `oid`). Each row carries the student''s bio
         (`full_name`, `dob`, `level_enrolled`, `enrollment_status`,
         `enrolled_at`) plus the guardian''s contact details (`guardian_full_name`,
-        `guardian_relationship`, `guardian_mobile_no`, `guardian_email`).'
+        `guardian_relationship`, `guardian_mobile_no`, `guardian_email`,
+        `guardian_home_address`).'
       x-roles:
       - Principal/Admin
       - Admin/Finance
@@ -143,8 +144,8 @@ paths:
         Admin/Finance); only the caller''s own guardian record for an Enrolled
         Parent (guardian join on the JWT `oid`). Each row carries the
         guardian''s contact details (`full_name`, `relationship`, `mobile_no`,
-        `email`) plus their enrolled children (`children` — name, level,
-        enrollment status; empty when none).'
+        `email`, `home_address`) plus their enrolled children (`children` —
+        name, level, enrollment status; empty when none).'
       x-roles:
       - Principal/Admin
       - Admin/Finance
@@ -917,6 +918,11 @@ components:
           type: string
         guardian_email:
           type: string
+        guardian_home_address:
+          type:
+          - string
+          - 'null'
+          description: Guardian's home address (nullable until captured).
     Guardian:
       type: object
       required:
@@ -939,6 +945,11 @@ components:
           type: string
         relationship:
           type: string
+        home_address:
+          type:
+          - string
+          - 'null'
+          description: Guardian's home address (nullable until captured).
         created_at:
           type: string
           format: date-time

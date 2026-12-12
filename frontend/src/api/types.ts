@@ -79,6 +79,8 @@ export interface StudentBio {
   guardian_relationship: string;
   guardian_mobile_no: string;
   guardian_email: string;
+  /** Guardian's home address; null until captured (007 migration). */
+  guardian_home_address?: string | null;
 }
 
 /**
@@ -103,6 +105,8 @@ export interface Guardian {
   mobile_no: string;
   email: string;
   relationship: string;
+  /** Guardian's home address; null until captured (007 migration). */
+  home_address?: string | null;
   created_at: string;
   children: GuardianChild[];
 }

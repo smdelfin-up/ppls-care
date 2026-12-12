@@ -3,7 +3,7 @@
 ``GET /v1/admissions/students`` — Principal/Admin, Admin/Finance,
 Enrolled Parent. Lists students with their bio (profile) data: name, date
 of birth, level, enrollment status, enrollment date, plus the guardian's
-name, relationship, mobile number, and email (joined from
+name, relationship, mobile number, email, and home address (joined from
 ``admissions.guardians``).
 
 Access rules (same roster semantics as the My Ledger roster,
@@ -74,7 +74,8 @@ async def list_student_bios(
                        g.full_name AS guardian_full_name,
                        g.relationship AS guardian_relationship,
                        g.mobile_no AS guardian_mobile_no,
-                       g.email AS guardian_email
+                       g.email AS guardian_email,
+                       g.home_address AS guardian_home_address
                 FROM admissions.students s
                 JOIN admissions.guardians g ON s.guardian_id = g.guardian_id
                 WHERE 1=1{guardian_filter}
@@ -96,6 +97,7 @@ async def list_student_bios(
             guardian_relationship=row.guardian_relationship,
             guardian_mobile_no=row.guardian_mobile_no,
             guardian_email=row.guardian_email,
+            guardian_home_address=row.guardian_home_address,
         )
         for row in rows
     ]

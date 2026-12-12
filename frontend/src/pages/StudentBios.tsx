@@ -150,6 +150,12 @@ export default function StudentBios() {
               </p>
               <p className="text-xs text-slate-500">{selected.guardian_mobile_no}</p>
               <p className="text-xs text-slate-500">{selected.guardian_email}</p>
+              {selected.guardian_home_address && (
+                <p className="mt-1 text-xs text-slate-500">
+                  <span className="uppercase tracking-wide">Home:</span>{' '}
+                  {selected.guardian_home_address}
+                </p>
+              )}
             </div>
           </div>
         </section>

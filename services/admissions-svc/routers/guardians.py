@@ -2,9 +2,9 @@
 
 ``GET /v1/admissions/guardians`` — Principal/Admin, Admin/Finance,
 Enrolled Parent. Lists guardians (parents) with their contact details:
-name, relationship, mobile number, and email, plus each guardian's
-enrolled children (name, level, enrollment status) joined from
-``admissions.students``.
+name, relationship, mobile number, email, and home address, plus each
+guardian's enrolled children (name, level, enrollment status) joined
+from ``admissions.students``.
 
 Access rules (mirror the Student Bios roster semantics):
   * Staff roles (Principal/Admin, Admin/Finance) see every guardian.
@@ -64,6 +64,7 @@ async def list_guardians(
                        g.mobile_no,
                        g.email,
                        g.relationship,
+                       g.home_address,
                        g.created_at,
                        s.student_id,
                        s.full_name AS child_full_name,
@@ -89,6 +90,7 @@ async def list_guardians(
                 mobile_no=row.mobile_no,
                 email=row.email,
                 relationship=row.relationship,
+                home_address=row.home_address,
                 created_at=row.created_at,
                 children=[],
             )
