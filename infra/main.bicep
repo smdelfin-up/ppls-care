@@ -158,11 +158,11 @@ module networkModule './modules/network.bicep' = {
 }
 
 // Single shared Log Analytics workspace (free-tier shape).
-// PerGB2018 pricing: the first 5 GB/month ingested are free; retention beyond
-// 7 days and uncapped ingest would cost. workspaceCapping.dailyQuotaGb caps
-// ingest at 1 GB/day (a runaway-log safety net; normal student-project traffic
-// is far below it). Wired into the P-7.3 managed environment below via
-// appLogsConfiguration.
+// PerGB2018 bills on ingest (with a free daily allowance); retention itself is
+// not billed separately. PerGB2018 requires retentionInDays >= 30, so we use
+// the 30-day minimum. workspaceCapping.dailyQuotaGb caps ingest at 1 GB/day
+// (a runaway-log safety net; normal student-project traffic is far below it).
+// Wired into the P-7.3 managed environment below via appLogsConfiguration.
 resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: '${deploymentName}-logs'
   location: location
@@ -170,7 +170,7 @@ resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2022-10
     sku: {
       name: 'PerGB2018'
     }
-    retentionInDays: 7
+    retentionInDays: 30
     workspaceCapping: {
       dailyQuotaGb: 1
     }
