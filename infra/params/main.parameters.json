@@ -46,8 +46,11 @@
     "entraAppClientId": {
       "value": ""
     },
-    "acrServer": {
-      "value": ""
+    "imageRepo": {
+      "value": "ghcr.io/smdelfin-up/ppls-care"
+    },
+    "registryUsername": {
+      "value": "smdelfin-up"
     },
     "imageTag": {
       "value": "latest"

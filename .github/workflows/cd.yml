@@ -20,20 +20,22 @@ permissions:
 #   1. azd login with the federated token from actions/checkout's OIDC.
 #   2. Build the three service images (build context = repo root, because the
 #      shared package lives outside each service directory) and push them to
-#      the Azure Container Registry, tagged with the git SHA.
+#      GitHub Container Registry (ghcr.io), tagged with the git SHA + latest.
 #   3. `az bicep build` on infra/main.bicep (compile check) and
 #      `az deployment group create` for the full stack — which also deploys
 #      the Static Web App (the frontend) via the deployStaticWebApp toggle.
 #
 # Prerequisites (provisioned once, outside this pipeline):
-#   - An ACR named by the ACR_NAME repo variable, in the resource group named
-#     by the RESOURCE_GROUP repo variable.
+#   - The RESOURCE_GROUP repo variable naming the target resource group.
 #   - The GitHub Actions OIDC federated identity (the app registration's
 #     `oidc` user-assigned identity) granted Contributor on the resource group
-#     (to create the VNet / subnets / etc.) and AcrPush on the ACR.
+#     (to create the VNet / subnets / etc.).
+#   - GHCR packages for the three services are created automatically on first
+#     push (private by default; the GHCR_PAT secret below covers pull too).
 #   - GitHub Actions secrets (inline env for the live ppls-* Container Apps):
 #       PG_ADMIN_PASSWORD          PostgreSQL admin password
-#       ACR_PASSWORD               ACR password for registry pull
+#       GHCR_PAT                   GitHub PAT (write:packages) — GHCR push +
+#                                  Container Apps registry pull
 #       EVENTGRID_TOPIC_KEY        Event Grid topic access key
 #       BLOB_CONNECTION_STRING     Blob Storage connection string
 #       ADMISSIONS_DATABASE_URL    admissions-svc async DSN
@@ -44,20 +46,22 @@ jobs:
     name: Build images + deploy infra
     runs-on: ubuntu-latest
     env:
-      ACR_NAME: ${{ vars.ACR_NAME }}
       RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      GHCR_OWNER: ${{ github.repository_owner }}
+      GHCR_IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
+      GHCR_PAT: ${{ secrets.GHCR_PAT }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Validate prerequisites
         run: |
-          if [ -z "$ACR_NAME" ]; then
-            echo "::error::ACR_NAME repo variable is not set."
-            exit 1
-          fi
           if [ -z "$RESOURCE_GROUP" ]; then
             echo "::error::RESOURCE_GROUP repo variable is not set."
+            exit 1
+          fi
+          if [ -z "$GHCR_PAT" ]; then
+            echo "::error::GHCR_PAT secret is not set (GitHub PAT with write:packages)."
             exit 1
           fi
 
@@ -68,21 +72,22 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Log in to ACR
-        run: az acr login --name "$ACR_NAME"
+      - name: Log in to GHCR
+        run: echo "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin
 
       - name: Build + push service images
         run: |
           TAG="${GITHUB_SHA}"
-          ACR="${ACR_NAME}.azurecr.io"
+          REPO="${GITHUB_REPOSITORY##*/}"
           for svc in admissions billing engagement; do
+            IMAGE="ghcr.io/${GHCR_OWNER}/${REPO}-${svc}"
             docker build \
               -f "services/${svc}-svc/Dockerfile" \
-              -t "${ACR}/ppls-${svc}:${TAG}" \
-              -t "${ACR}/ppls-${svc}:latest" \
+              -t "${IMAGE}:${TAG}" \
+              -t "${IMAGE}:latest" \
               .
-            docker push "${ACR}/ppls-${svc}:${TAG}"
-            docker push "${ACR}/ppls-${svc}:latest"
+            docker push "${IMAGE}:${TAG}"
+            docker push "${IMAGE}:latest"
           done
 
       - name: Bicep build (compile check)
@@ -94,10 +99,11 @@ jobs:
             --resource-group "$RESOURCE_GROUP" \
             --template-file infra/main.bicep \
             --parameters @infra/params/cd.parameters.json \
-            --parameters "acrServer=${ACR_NAME}.azurecr.io" \
+            --parameters "imageRepo=${GHCR_IMAGE_REPO}" \
+            --parameters "registryUsername=${GHCR_OWNER}" \
             --parameters "imageTag=${GITHUB_SHA}" \
             --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}" \
-            --parameters "acrPassword=${{ secrets.ACR_PASSWORD }}" \
+            --parameters "registryPassword=${{ secrets.GHCR_PAT }}" \
             --parameters "eventGridTopicKey=${{ secrets.EVENTGRID_TOPIC_KEY }}" \
             --parameters "blobConnectionString=${{ secrets.BLOB_CONNECTION_STRING }}" \
             --parameters "admissionsDatabaseUrl=${{ secrets.ADMISSIONS_DATABASE_URL }}" \

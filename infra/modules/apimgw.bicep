@@ -1,10 +1,11 @@
 // P-7.6 — Azure API Management gateway (the single public API entry point).
 //
 // Creates:
-//   - APIM service `<prefix>-apim` (Developer_1 SKU by default). When
-//     `appSubnetId` is set (the P-7.1 app subnet), the service gets VNet
-//     integration (Delegated) so the gateway can reach the P-7.3 Container
-//     Apps internal FQDNs (`<app>.<prefix>-cae.internal`).
+//   - APIM service `<prefix>-apim` (Consumption SKU by default — free tier:
+//     pay-per-call, $0 at idle). Consumption does NOT support VNet
+//     integration, so the backends are the PUBLIC P-7.3 Container Apps
+//     FQDNs (`<app>.<cae-domain>.azurecontainerapps.io`, external ingress on
+//     port 8000) passed via the *Endpoint params.
 //   - One API `<prefix>-api` served at the gateway root, with an inline
 //     inbound policy:
 //       * CORS for the frontend origin (P-7.6 Static Web App)
@@ -35,8 +36,8 @@ param deploymentName string = 'ppls-care'
 @description('Azure region for the APIM service.')
 param location string = resourceGroup().location
 
-@description('APIM SKU name (Developer tier for this project). Must be the bare tier name — the live service reports sku.name "Developer"; the legacy "Developer_1" form is rejected by ARM ("Invalid sku type").')
-param skuName string = 'Developer'
+@description('APIM SKU name. Free-tier default: Consumption (pay-per-call, no idle cost). Consumption uses capacity 0 and does not support VNet integration — backends must be public endpoints.')
+param skuName string = 'Consumption'
 
 @description('Publisher email (required by APIM).')
 param publisherEmail string = 'ppls-care-it@example.edu.ph'
@@ -53,21 +54,22 @@ param entraAudience string = 'ppls-care'
 @description('Comma-separated list of allowed CORS origins for the frontend. * = any origin.')
 param corsOrigins string = '*'
 
-@description('Admissions-svc internal endpoint. Empty = <prefix>-admissions.<prefix>-cae.internal (P-7.3 internal FQDN).')
-param admissionsEndpoint string = ''
+@description('Admissions-svc PUBLIC endpoint (Container Apps FQDN, e.g. https://<app>.<cae-domain>.azurecontainerapps.io). Required — the Consumption SKU cannot reach internal FQDNs.')
+param admissionsEndpoint string
 
-@description('Billing-svc internal endpoint. Empty = <prefix>-billing.<prefix>-cae.internal (P-7.3 internal FQDN).')
-param billingEndpoint string = ''
+@description('Billing-svc PUBLIC endpoint (Container Apps FQDN). Required — the Consumption SKU cannot reach internal FQDNs.')
+param billingEndpoint string
 
-@description('Engagement-svc internal endpoint. Empty = <prefix>-engagement.<prefix>-cae.internal (P-7.3 internal FQDN).')
-param engagementEndpoint string = ''
+@description('Engagement-svc PUBLIC endpoint (Container Apps FQDN). Required — the Consumption SKU cannot reach internal FQDNs.')
+param engagementEndpoint string
 
-@description('P-7.1 app subnet resource id for APIM VNet integration (Delegated). Empty = no VNet integration (backends unreachable).')
-param appSubnetId string = ''
-
-var admissionsUrl = admissionsEndpoint == '' ? 'https://${deploymentName}-admissions.${deploymentName}-cae.internal' : admissionsEndpoint
-var billingUrl = billingEndpoint == '' ? 'https://${deploymentName}-billing.${deploymentName}-cae.internal' : billingEndpoint
-var engagementUrl = engagementEndpoint == '' ? 'https://${deploymentName}-engagement.${deploymentName}-cae.internal' : engagementEndpoint
+// Consumption SKU => no VNet integration; the backends are the public
+// Container Apps FQDNs passed in via the endpoint params (main.bicep wires
+// them from the P-7.3 module outputs when the apps are deployed in the same
+// template, or from cd.parameters.json otherwise).
+var admissionsUrl = admissionsEndpoint
+var billingUrl = billingEndpoint
+var engagementUrl = engagementEndpoint
 
 // CORS <origin> element from the corsOrigins param (* = any origin).
 var allowedOriginsXml = format('<origin>{0}</origin>', corsOrigins)
@@ -160,9 +162,10 @@ resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
   name: '${deploymentName}-apim'
   location: location
   // Required by ARM (missing sku => "InvalidParameters: skuproperties").
+  // Consumption SKU uses capacity 0 (pay-per-call; no dedicated units).
   sku: {
     name: skuName
-    capacity: 1
+    capacity: skuName == 'Consumption' ? 0 : 1
   }
   tags: {
     service: 'ppls-care'
@@ -174,8 +177,8 @@ resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
     // NOTE: gatewayUrl is auto-assigned by the platform (read-only in
     // 2024-05-01); subscriptionKeyName/enableClientCertificate/virtualNetworkType/
     // subnetId are not valid properties on this API version and were removed.
-    // VNet integration is not used here — the backends are public Container
-    // Apps FQDNs (appSubnetId stays empty for this deployment).
+    // VNet integration is not used (and not supported on the Consumption
+    // SKU) — the backends are public Container Apps FQDNs.
   }
 }
 

@@ -4,7 +4,7 @@
 //   - A Consumption-plan (Linux Python 3.11) Azure Functions app
 //     `<prefix>-invoice-due` with a timer trigger (default: every 30 minutes).
 //     On each tick it POSTs to
-//     the billing-svc internal endpoint
+//     the billing-svc endpoint
 //     `POST /v1/billing/jobs/invoice-due/run` (P-4.9) with a body of
 //     `{ "now": null, "upcoming_days": 30 }` (null = today UTC).
 //   - The function authenticates with a client-credentials JWT from the
@@ -30,7 +30,7 @@ param deploymentName string = 'ppls-care'
 @description('Azure region for the Functions app.')
 param location string = resourceGroup().location
 
-@description('Billing-svc internal FQDN (from P-7.3, e.g. <prefix>-billing.<prefix>-cae.internal). Empty = derived from deploymentName.')
+@description('Billing-svc public FQDN (from P-7.3, e.g. <prefix>-billing.<env-suffix>.<region>.azurecontainerapps.io). Empty = derived from deploymentName (legacy internal-FQDN shape).')
 param billingEndpoint string = ''
 
 @description('Timer schedule (NCRONTAB, 6 fields). Default: every 30 minutes.')
@@ -60,9 +60,9 @@ var billingUrl = billingEndpoint == '' ? 'https://${deploymentName}-billing.${de
 var storageName = '${toLower(replace(deploymentName, '-', ''))}invdue'
 
 // The timer function code (single-file Python). Obtains a client-credentials
-// JWT from the External ID app and POSTs to the billing-svc internal
-// endpoint. The `now` field is null (today UTC); `upcoming_days` is set
-// from the module parameter.
+// JWT from the External ID app and POSTs to the billing-svc public
+// endpoint (APIM gateway or the app's direct FQDN). The `now` field is
+// null (today UTC); `upcoming_days` is set from the module parameter.
 // Reference only — the authoritative source is
 // infra/functions/invoice-due-timer/function_app.py (zip-deployed by CD).
 // Kept in sync: stdlib-only (urllib.request), v2 programming model.

@@ -13,6 +13,10 @@
 //   P-7.5  ./modules/storage.bicep + ./modules/keyvault.bicep + ./modules/entra.bicep
 //   P-7.6  ./modules/apimgmt.bicep + Static Web Apps (replaces the placeholder at infra/staticwebapp.bicep)
 //
+// Also deploys a single shared Log Analytics workspace (free-tier shape:
+// PerGB2018, 7-day retention, capped daily ingest) and wires it into the
+// P-7.3 managed environment for container logs.
+//
 // Deploy order for a full stack: network (always) -> eventgrid (P-7.4) ->
 // postgres (P-7.2) -> containerapps (P-7.3, needs the topic endpoint + KV
 // secrets from P-7.5). Bicep modules in one deployment are independent, so
@@ -49,10 +53,10 @@ param deployContainerApps bool = false
 @description('Set to true to deploy the Event Grid topic + two webhook subscriptions (P-7.4).')
 param deployEventGrid bool = false
 
-@description('Billing-svc webhook endpoint for the billing subscription. Empty = P-7.3 internal FQDN.')
+@description('Billing-svc webhook endpoint for the billing subscription. Empty = derived from the P-7.3 public FQDN when deployed in the same template.')
 param billingEndpoint string = ''
 
-@description('Engagement-svc webhook endpoint for the engagement subscription. Empty = P-7.3 internal FQDN.')
+@description('Engagement-svc webhook endpoint for the engagement subscription. Empty = derived from the P-7.3 public FQDN when deployed in the same template.')
 param engagementEndpoint string = ''
 
 @description('Set to true to deploy Blob Storage + Key Vault + the Entra External ID app (P-7.5).')
@@ -64,8 +68,11 @@ param entraTenantId string = ''
 @description('Client (application) id of the Entra External ID app. Empty = skip the Entra RBAC assignment (app not created yet).')
 param entraAppClientId string = ''
 
-@description('Container registry host for the service images (e.g. <acr>.azurecr.io). Empty = unqualified image names.')
-param acrServer string = ''
+@description('GHCR image repo prefix (e.g. ghcr.io/<owner>/ppls-care); images become <imageRepo>-<svc>:<imageTag>. Empty = unqualified image names.')
+param imageRepo string = ''
+
+@description('GHCR username for Container Apps registry pull (GitHub account/owner of the packages).')
+param registryUsername string = ''
 
 @description('Image tag for the three service images.')
 param imageTag string = 'latest'
@@ -82,9 +89,9 @@ param corsOrigins string = '*'
 @description('Container app name prefix (apps become <prefix>-<svc>; live apps use "ppls").')
 param appNamePrefix string = 'ppls'
 
-@description('ACR password for registry pull (secret).')
+@description('GHCR token for Container Apps registry pull (secret; a PAT with read:packages — the built-in GITHUB_TOKEN expires with the workflow run). Empty = public images, no credentials.')
 @secure()
-param acrPassword string = ''
+param registryPassword string = ''
 
 @description('Event Grid topic access key (secret).')
 @secure()
@@ -106,7 +113,7 @@ param billingDatabaseUrl string = ''
 @secure()
 param engagementDatabaseUrl string = ''
 
-@description('Set to true to deploy the API Management gateway (P-7.6). Keep false until the P-7.3 Container Apps exist (the gateway routes to their internal FQDNs).')
+@description('Set to true to deploy the API Management gateway (P-7.6). Keep false until the P-7.3 Container Apps exist (the Consumption-SKU gateway routes to their PUBLIC FQDNs).')
 param deployApiManagement bool = false
 
 @description('Enable JWT validation in the gateway policy. Keep false until the P-7.5 External ID app exists.')
@@ -118,7 +125,7 @@ param entraIssuer string = ''
 @description('Expected JWT audience (aud). Must match the services JWT_AUDIENCE (ppls-care).')
 param entraAudience string = 'ppls-care'
 
-@description('Admissions-svc internal endpoint for the gateway. Empty = P-7.3 internal FQDN.')
+@description('Admissions-svc PUBLIC endpoint (Container Apps FQDN) for the gateway. Empty = derived from the P-7.3 public FQDN when deployed in the same template.')
 param admissionsEndpoint string = ''
 
 @description('Set to true to deploy the Azure Static Web App hosting frontend/ (P-7.6).')
@@ -150,6 +157,26 @@ module networkModule './modules/network.bicep' = {
   }
 }
 
+// Single shared Log Analytics workspace (free-tier shape).
+// PerGB2018 pricing: the first 5 GB/month ingested are free; retention beyond
+// 7 days and uncapped ingest would cost. workspaceCapping.dailyQuotaGb caps
+// ingest at 1 GB/day (a runaway-log safety net; normal student-project traffic
+// is far below it). Wired into the P-7.3 managed environment below via
+// appLogsConfiguration.
+resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
+  name: '${deploymentName}-logs'
+  location: location
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 7
+    workspaceCapping: {
+      dailyQuotaGb: 1
+    }
+  }
+}
+
 module postgresModule './modules/postgres.bicep' = if (deployPostgres) {
   name: '${deploymentName}-postgres'
   params: {
@@ -177,12 +204,15 @@ module containerAppsModule './modules/containerapps.bicep' = if (deployContainer
     deploymentName: deploymentName
     appNamePrefix: appNamePrefix
     location: location
-    acrServer: acrServer
+    imageRepo: imageRepo
+    registryUsername: registryUsername
+    registryPassword: registryPassword
+    logAnalyticsCustomerId: logAnalyticsWorkspace.properties.customerId
+    logAnalyticsSharedKey: logAnalyticsWorkspace.listKeys().primarySharedKey
     imageTag: imageTag
     maxReplicas: caMaxReplicas
     eventGridTopicEndpoint: eventGridTopicEndpoint
     corsOrigins: corsOrigins
-    acrPassword: acrPassword
     eventGridTopicKey: eventGridTopicKey
     blobConnectionString: blobConnectionString
     admissionsDatabaseUrl: admissionsDatabaseUrl
@@ -190,6 +220,14 @@ module containerAppsModule './modules/containerapps.bicep' = if (deployContainer
     engagementDatabaseUrl: engagementDatabaseUrl
   }
 }
+
+// APIM backend endpoints: prefer the P-7.3 public FQDN outputs when the
+// Container Apps are deployed in the same template; otherwise fall back to
+// the explicit params. BCP318 warnings are expected: containerAppsModule is
+// conditional and the ternary is lazily evaluated at deploy time.
+var apimAdmissionsEndpoint = deployContainerApps ? containerAppsModule.outputs.admissionsFqdn : admissionsEndpoint
+var apimBillingEndpoint = deployContainerApps ? containerAppsModule.outputs.billingFqdn : billingEndpoint
+var apimEngagementEndpoint = deployContainerApps ? containerAppsModule.outputs.engagementFqdn : engagementEndpoint
 
 module storageModule './modules/storage.bicep' = if (deployStorageKeyVault) {
   name: '${deploymentName}-storage'
@@ -225,10 +263,12 @@ module apiManagementModule './modules/apimgw.bicep' = if (deployApiManagement) {
     entraIssuer: entraIssuer
     entraAudience: entraAudience
     corsOrigins: corsOrigins
-    admissionsEndpoint: admissionsEndpoint
-    billingEndpoint: billingEndpoint
-    engagementEndpoint: engagementEndpoint
-    appSubnetId: networkModule.outputs.appSubnetId
+    // Backend endpoints: the P-7.3 Container Apps PUBLIC FQDNs when the apps
+    // are deployed in the same template (the Consumption SKU cannot reach
+    // internal FQDNs), otherwise the explicit params (cd.parameters.json).
+    admissionsEndpoint: apimAdmissionsEndpoint
+    billingEndpoint: apimBillingEndpoint
+    engagementEndpoint: apimEngagementEndpoint
   }
 }
 
@@ -317,3 +357,9 @@ output invoiceDueScheduleOutput string = deployInvoiceDueTimer ? invoiceDueTimer
 // The CD pipeline (P-8.3) writes this as main.py and zip-deploys it to the
 // function app (Bicep cannot inline function source code).
 output invoiceDueFunctionCode string = deployInvoiceDueTimer ? invoiceDueTimerModule.outputs.functionCode : ''
+
+@description('Log Analytics workspace resource id.')
+output logAnalyticsWorkspaceId string = logAnalyticsWorkspace.id
+
+@description('Log Analytics workspace customer id (for az monitor log-analytics / KQL queries).')
+output logAnalyticsCustomerId string = logAnalyticsWorkspace.properties.customerId

@@ -21,8 +21,8 @@
         }
       },
       "sku": {
-        "name": "Standard_D2s_v3",
-        "tier": "GeneralPurpose"
+        "name": "Standard_B1ms",
+        "tier": "Burstable"
       }
     }
   ]

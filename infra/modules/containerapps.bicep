@@ -5,15 +5,24 @@
 // set:
 //   - Environment `<deploymentName>-cae` (= ppls-care-cae, unchanged).
 //   - Apps `<appNamePrefix>-<svc>` (= ppls-admissions / ppls-billing /
-//     ppls-engagement), external ingress on port 8000, ACR registry pull via
-//     passwordSecretRef, 0.25 cpu / 0.5Gi, scale-to-zero.
+//     ppls-engagement), external ingress on port 8000, GHCR registry pull via
+//     passwordSecretRef, 0.25 cpu / 0.5Gi, scale-to-zero (minReplicas 0 =
+//     $0 when idle).
 //
 // Secrets are supplied inline by the CD pipeline (GitHub Actions secrets ->
 // cd.yml -> az deployment parameters) to match the live apps' inline env. The
 // CD pipeline must provide: admissionsDatabaseUrl, billingDatabaseUrl,
-// engagementDatabaseUrl, eventGridTopicKey, blobConnectionString, acrPassword.
+// engagementDatabaseUrl, eventGridTopicKey, blobConnectionString,
+// registryPassword (a GHCR PAT with read:packages or write:packages — the built-in
+// GITHUB_TOKEN expires with the run, so it cannot be used for pulls).
 //
-// Images: `<acrServer>/<appNamePrefix>-<svc>:<imageTag>`.
+// Registry: GitHub Container Registry (free; replaces the paid ACR Basic
+// instances). Images use the two-segment GHCR path
+// `<imageRepo>-<svc>:<imageTag>` (e.g. ghcr.io/<owner>/ppls-care-admissions:latest).
+//
+// Logging: when `logAnalyticsCustomerId` is set (main.bicep wires the single
+// shared Log Analytics workspace), the environment forwards container logs to
+// it via appLogsConfiguration.
 //
 // Build: az bicep build --file infra/modules/containerapps.bicep
 
@@ -26,8 +35,11 @@ param appNamePrefix string = 'ppls'
 @description('Azure region for the environment and apps.')
 param location string = resourceGroup().location
 
-@description('Container registry host (e.g. <acr>.azurecr.io). Empty = unqualified image names.')
-param acrServer string = ''
+@description('GHCR image repo prefix (e.g. ghcr.io/<owner>/ppls-care); images become <imageRepo>-<svc>:<imageTag>. Empty = unqualified image names.')
+param imageRepo string = ''
+
+@description('GHCR username for registry pull (the GitHub account/owner that owns the packages).')
+param registryUsername string = ''
 
 @description('Image tag for all three service images.')
 param imageTag string = 'latest'
@@ -50,9 +62,16 @@ param jwtAudience string = 'ppls-care'
 @description('Comma-separated list of allowed CORS origins.')
 param corsOrigins string = '*'
 
-@description('ACR password for registry pull (secret).')
+@description('GHCR token for registry pull (secret; a PAT with read:packages or write:packages — NOT the short-lived built-in GITHUB_TOKEN). Empty = no registry credentials (public images).')
 @secure()
-param acrPassword string = ''
+param registryPassword string = ''
+
+@description('Log Analytics workspace customer id (single shared workspace from main.bicep). Empty = no log forwarding.')
+param logAnalyticsCustomerId string = ''
+
+@description('Log Analytics workspace primary shared key (secret).')
+@secure()
+param logAnalyticsSharedKey string = ''
 
 @description('Event Grid topic access key (secret).')
 @secure()
@@ -76,14 +95,29 @@ param engagementDatabaseUrl string = ''
 
 var environmentName = '${deploymentName}-cae'
 
-var admissionsImage = acrServer == '' ? '${appNamePrefix}-admissions:${imageTag}' : '${acrServer}/${appNamePrefix}-admissions:${imageTag}'
-var billingImage = acrServer == '' ? '${appNamePrefix}-billing:${imageTag}' : '${acrServer}/${appNamePrefix}-billing:${imageTag}'
-var engagementImage = acrServer == '' ? '${appNamePrefix}-engagement:${imageTag}' : '${acrServer}/${appNamePrefix}-engagement:${imageTag}'
+// Registry host derived from the image repo (ghcr.io/<owner>/<repo> -> ghcr.io).
+var registryServer = imageRepo == '' ? '' : split(imageRepo, '/')[0]
+
+// Two-segment GHCR paths: <imageRepo>-<svc> (e.g. ghcr.io/<owner>/ppls-care-admissions).
+var admissionsImage = imageRepo == '' ? '${appNamePrefix}-admissions:${imageTag}' : '${imageRepo}-admissions:${imageTag}'
+var billingImage = imageRepo == '' ? '${appNamePrefix}-billing:${imageTag}' : '${imageRepo}-billing:${imageTag}'
+var engagementImage = imageRepo == '' ? '${appNamePrefix}-engagement:${imageTag}' : '${imageRepo}-engagement:${imageTag}'
 
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: environmentName
   location: location
-  properties: {}
+  // Forward container logs to the single shared Log Analytics workspace when
+  // main.bicep provides its customer id + key (free-tier: retention 7d, capped
+  // daily ingest). Empty customer id = no forwarding (default platform logging).
+  properties: logAnalyticsCustomerId == '' ? {} : {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logAnalyticsCustomerId
+        sharedKey: logAnalyticsSharedKey
+      }
+    }
+  }
 }
 
 resource admissionsApp 'Microsoft.App/containerApps@2024-03-01' = {
@@ -96,17 +130,17 @@ resource admissionsApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8000
       }
-      registries: acrServer == '' ? [] : [
+      registries: registryPassword == '' ? [] : [
         {
-          server: acrServer
-          username: split(acrServer, '.')[0]
-          passwordSecretRef: '${appNamePrefix}-admissions-acr'
+          server: registryServer
+          username: registryUsername
+          passwordSecretRef: '${appNamePrefix}-admissions-ghcr'
         }
       ]
-      secrets: acrServer == '' ? [] : [
+      secrets: registryPassword == '' ? [] : [
         {
-          name: '${appNamePrefix}-admissions-acr'
-          value: acrPassword
+          name: '${appNamePrefix}-admissions-ghcr'
+          value: registryPassword
         }
       ]
     }
@@ -147,17 +181,17 @@ resource billingApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8000
       }
-      registries: acrServer == '' ? [] : [
+      registries: registryPassword == '' ? [] : [
         {
-          server: acrServer
-          username: split(acrServer, '.')[0]
-          passwordSecretRef: '${appNamePrefix}-billing-acr'
+          server: registryServer
+          username: registryUsername
+          passwordSecretRef: '${appNamePrefix}-billing-ghcr'
         }
       ]
-      secrets: acrServer == '' ? [] : [
+      secrets: registryPassword == '' ? [] : [
         {
-          name: '${appNamePrefix}-billing-acr'
-          value: acrPassword
+          name: '${appNamePrefix}-billing-ghcr'
+          value: registryPassword
         }
       ]
     }
@@ -198,17 +232,17 @@ resource engagementApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8000
       }
-      registries: acrServer == '' ? [] : [
+      registries: registryPassword == '' ? [] : [
         {
-          server: acrServer
-          username: split(acrServer, '.')[0]
-          passwordSecretRef: '${appNamePrefix}-engagement-acr'
+          server: registryServer
+          username: registryUsername
+          passwordSecretRef: '${appNamePrefix}-engagement-ghcr'
         }
       ]
-      secrets: acrServer == '' ? [] : [
+      secrets: registryPassword == '' ? [] : [
         {
-          name: '${appNamePrefix}-engagement-acr'
-          value: acrPassword
+          name: '${appNamePrefix}-engagement-ghcr'
+          value: registryPassword
         }
       ]
     }

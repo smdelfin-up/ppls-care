@@ -1,9 +1,10 @@
 // P-7.2 — Azure Database for PostgreSQL (Flexible Server) module.
 //
 // Creates:
-//   - PostgreSQL Flexible Server 16 (sku/storage parameterized; defaults match
-//     the legacy infra/deploy/pgserver.json: Standard_D2s_v3 / GeneralPurpose /
-//     Premium_LRS 32 GB)
+//   - PostgreSQL Flexible Server 16 (sku/storage parameterized; defaults are
+//     the free-tier shape: Standard_B1ms / Burstable / Premium_LRS 32 GB —
+//     Burstable requires Premium_LRS, and HA is not supported on Burstable so
+//     no highAvailability block is set)
 //   - The `ppls-care` database
 //
 // Least-privilege service roles (infra/db/004_roles.sql):
@@ -39,11 +40,11 @@ param adminPassword string
 @description('PostgreSQL major version.')
 param postgresVersion string = '16'
 
-@description('Server SKU name.')
-param skuName string = 'Standard_D2s_v3'
+@description('Server SKU name. Free-tier default: Standard_B1ms (1 vCore, 2 GiB) — confirmed valid Burstable SKU for eastasia.')
+param skuName string = 'Standard_B1ms'
 
-@description('Server SKU tier.')
-param skuTier string = 'GeneralPurpose'
+@description('Server SKU tier. Free-tier default: Burstable (cheapest tier; requires Premium_LRS storage and does not support HA or storage autoscale).')
+param skuTier string = 'Burstable'
 
 @description('Storage size in GB.')
 param storageSizeGB int = 32
