@@ -9,8 +9,8 @@
 //   - One API `<prefix>-api` served at the gateway root, with an inline
 //     inbound policy:
 //       * CORS for the frontend origin (P-7.6 Static Web App)
-//       * rate limit: 10 requests/minute per client IP on
-//         /v1/admissions/inquiries (public intake, QA-01)
+//       * (per-IP rate-limit-by-key on /v1/admissions/inquiries omitted: the
+//         Consumption SKU rejects that policy — see the inbound-policy note)
 //       * conditional validate-jwt (Entra External ID via openid-config)
 //         + `roles` claim -> x-ms-client-Principal-Roles header
 //       * path-based routing to the three P-7.3 backends:
@@ -67,9 +67,13 @@ param engagementEndpoint string
 // Container Apps FQDNs passed in via the endpoint params (main.bicep wires
 // them from the P-7.3 module outputs when the apps are deployed in the same
 // template, or from cd.parameters.json otherwise).
-var admissionsUrl = admissionsEndpoint
-var billingUrl = billingEndpoint
-var engagementUrl = engagementEndpoint
+// The *Endpoint params may be bare FQDNs (the P-7.3 module outputs return
+// ingress.fqdn WITHOUT a scheme) or full URLs; normalize to https:// so the
+// APIM backend `url` and the set-backend-service base-url are valid absolute
+// URLs (Consumption rejects scheme-less values).
+var admissionsUrl = startsWith(admissionsEndpoint, 'http') ? admissionsEndpoint : 'https://${admissionsEndpoint}'
+var billingUrl = startsWith(billingEndpoint, 'http') ? billingEndpoint : 'https://${billingEndpoint}'
+var engagementUrl = startsWith(engagementEndpoint, 'http') ? engagementEndpoint : 'https://${engagementEndpoint}'
 
 // CORS <origin> element from the corsOrigins param (* = any origin).
 var allowedOriginsXml = format('<origin>{0}</origin>', corsOrigins)
@@ -123,11 +127,10 @@ var policyXml = format('''
         <header>content-length</header>
       </expose-headers>
     </cors>
-    <choose>
-      <when condition="@(context.Request.OriginalUrl.Path.StartsWith(&quot;/v1/admissions/inquiries&quot;))">
-        <rate-limit-by-key calls="10" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
-      </when>
-    </choose>
+    <!-- rate-limit-by-key is NOT supported on the Consumption SKU (APIM rejects
+         it: "Policy is not allowed in 'Consumption' sku"), so the per-IP throttle
+         on /v1/admissions/inquiries is omitted here. Enforce it at the service
+         layer, or move the gateway to a paid SKU to re-enable it. -->
 {1}
 {2}
     <!-- Path-based routing: the backends serve the full /v1/<svc>/... paths
