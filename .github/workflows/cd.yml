@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write   # federated token for azure/login OIDC
-  contents: read    # actions/checkout
+  id-token: write    # federated token for azure/login OIDC
+  contents: read     # actions/checkout
+  packages: write    # push images to GHCR with the automatic GITHUB_TOKEN
 
 # P-8.3 — CD: build + push images, deploy Bicep.
 #
@@ -31,11 +32,11 @@ permissions:
 #     `oidc` user-assigned identity) granted Contributor on the resource group
 #     (to create the VNet / subnets / etc.).
 #   - GHCR packages for the three services are created automatically on first
-#     push (private by default; the GHCR_PAT secret below covers pull too).
+#     push. They are set to PUBLIC visibility so Container Apps pull them
+#     anonymously (no registry credentials). The repo is public, so public
+#     packages expose no private code.
 #   - GitHub Actions secrets (inline env for the live ppls-* Container Apps):
 #       PG_ADMIN_PASSWORD          PostgreSQL admin password
-#       GHCR_PAT                   GitHub PAT (write:packages) — GHCR push +
-#                                  Container Apps registry pull
 #       EVENTGRID_TOPIC_KEY        Event Grid topic access key
 #       BLOB_CONNECTION_STRING     Blob Storage connection string
 #       ADMISSIONS_DATABASE_URL    admissions-svc async DSN
@@ -49,7 +50,6 @@ jobs:
       RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
       GHCR_OWNER: ${{ github.repository_owner }}
       GHCR_IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
-      GHCR_PAT: ${{ secrets.GHCR_PAT }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,10 +58,6 @@ jobs:
         run: |
           if [ -z "$RESOURCE_GROUP" ]; then
             echo "::error::RESOURCE_GROUP repo variable is not set."
-            exit 1
-          fi
-          if [ -z "$GHCR_PAT" ]; then
-            echo "::error::GHCR_PAT secret is not set (GitHub PAT with write:packages)."
             exit 1
           fi
 
@@ -73,7 +69,11 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Log in to GHCR
-        run: echo "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build + push service images
         run: |
@@ -85,6 +85,7 @@ jobs:
               -f "services/${svc}-svc/Dockerfile" \
               -t "${IMAGE}:${TAG}" \
               -t "${IMAGE}:latest" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
               .
             docker push "${IMAGE}:${TAG}"
             docker push "${IMAGE}:latest"
@@ -103,7 +104,6 @@ jobs:
             --parameters "registryUsername=${GHCR_OWNER}" \
             --parameters "imageTag=${GITHUB_SHA}" \
             --parameters "pgAdminPassword=${{ secrets.PG_ADMIN_PASSWORD }}" \
-            --parameters "registryPassword=${{ secrets.GHCR_PAT }}" \
             --parameters "eventGridTopicKey=${{ secrets.EVENTGRID_TOPIC_KEY }}" \
             --parameters "blobConnectionString=${{ secrets.BLOB_CONNECTION_STRING }}" \
             --parameters "admissionsDatabaseUrl=${{ secrets.ADMISSIONS_DATABASE_URL }}" \
