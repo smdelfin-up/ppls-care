@@ -25,7 +25,7 @@ fails.
 | **Artefact** | `PPLS_QA_RESULTS` (default: `tests/qa-results.xml`) |
 
 Covers: inquiry intake, enrollment, SAS URLs, ledger, payment verification,
-receipt PDF, notifications, RBAC, rate limiting, and the full E2E flow.
+receipt photo upload, notifications, RBAC, rate limiting, and the full E2E flow.
 
 ---
 

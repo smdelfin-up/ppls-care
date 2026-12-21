@@ -37,7 +37,10 @@ jobs:
       # pointed at the in-process mock started by tests/qa (PPLS_MOCK_EVENTGRID_PORT),
       # so domain events (e.g. StudentEnrolled on enroll) are captured for
       # assertion instead of a live Azure topic. Blob values are dummy (the
-      # services only touch the blob store on doc/receipt paths).
+      # services only touch the blob store on document-upload and
+      # receipt-photo paths, which the QA suite never exercises against
+      # real Azure — QA-13 validates uploads pre-blob and seeds receipt rows
+      # directly in Postgres).
       DATABASE_URL: postgresql+asyncpg://ppls:ppls@localhost:5432/ppls_care
       EVENTGRID_TOPIC_ENDPOINT: http://127.0.0.1:9000
       EVENTGRID_TOPIC_KEY: fake-eventgrid-key
@@ -83,6 +86,7 @@ jobs:
           for f in infra/db/001_admissions.sql infra/db/002_billing.sql \
                    infra/db/003_engagement.sql infra/db/005_admissions_inquiry_nullable.sql \
                    infra/db/007_guardian_home_address.sql infra/db/008_student_photos.sql \
+                   infra/db/009_receipt_photo_upload.sql \
                    infra/db/004_roles.sql; do
             psql -h localhost -U ppls -d ppls_care -v ON_ERROR_STOP=1 -f "$f"
           done

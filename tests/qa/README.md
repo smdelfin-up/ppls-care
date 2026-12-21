@@ -1,8 +1,9 @@
 # QA tests (Phase 9)
 
-Focused acceptance tests, one file per manuscript QA item (QA-01 … QA-10),
+Focused acceptance tests, one file per manuscript QA item (QA-01 … QA-13),
 named `test_qaNN_<area>.py`. Each file maps 1:1 to a Phase 9 prompt (P-9.1 …
-P-9.10) and to the matching exit criterion in the manuscript.
+P-9.11; QA-12/QA-13 are later extensions) and to the matching exit criterion
+in the manuscript.
 
 **Live-service tests.** Like `tests/contract`, the QA tests run against the
 real services on their local dev ports (admissions :8000, billing :8001,
@@ -29,6 +30,7 @@ records, so tests can assert on emitted events (e.g. `StudentEnrolled`).
 | `test_qa07_announcement.py` | QA-07 Announcement broadcast (201 echo + posted_by_role; 422/401/403) | engagement |
 | `test_qa08_feedback.py` | QA-08 Feedback lifecycle (submit → Open; reply → Answered; list role-gated) | engagement |
 | `test_qa09_db_roles.py` | QA-09 Least-privilege DB roles (own-schema read/write OK; cross-schema denied) | Postgres 16 (DB roles) |
-| `test_qa10_e2e.py` | QA-10 E2E enrollment→ledger→receipt (inquiry→enroll→ledger→proof→verify→receipt PDF + parent notification) | all three (admissions/billing/engagement) |
-| `test_rbac_matrix.py` | QA-11 RBAC matrix (5 roles × 23 endpoints; allowed pass, denied 403, unauthenticated 401) | all three |
+| `test_qa10_e2e.py` | QA-10 E2E enrollment→ledger→verification (inquiry→enroll→ledger→proof→verify→PaymentVerified + parent notification; no receipt artifact — receipts are staff-uploaded, QA-13) | all three (admissions/billing/engagement) |
+| `test_rbac_matrix.py` | QA-11 RBAC matrix (5 roles × 25 endpoints; allowed pass, denied 403, unauthenticated 401) | all three |
 | `test_qa12_student_photos.py` | QA-12 Student photos (headshot/full-body SAS URLs; staff-only upload; 401/403/404/422 gates; roster flags) | admissions |
+| `test_qa13_receipt_photos.py` | QA-13 BIR receipt photos (staff-only multipart upload; 422 validation pre-blob; read-only SAS; 401/403/404 gates; audit fields) | billing |

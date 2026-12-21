@@ -110,7 +110,8 @@ async def submit_proof(
             )
             RETURNING payment_id, ledger_id, amount_paid, payment_channel,
                       reference_no, proof_blob_url, verification_sts,
-                      verified_by, paid_at
+                      verified_by, paid_at, receipt_blob_path,
+                      receipt_uploaded_by, receipt_uploaded_at
             """
         ),
         {
@@ -134,6 +135,9 @@ async def submit_proof(
         verification_sts=row[6],
         verified_by=row[7],
         paid_at=row[8],
+        receipt_blob_path=row[9],
+        receipt_uploaded_by=row[10],
+        receipt_uploaded_at=row[11],
     )
 
 
@@ -171,7 +175,8 @@ async def list_payments(
             """
             SELECT payment_id, ledger_id, amount_paid, payment_channel,
                    reference_no, proof_blob_url, verification_sts,
-                   verified_by, paid_at
+                   verified_by, paid_at, receipt_blob_path,
+                   receipt_uploaded_by, receipt_uploaded_at
             FROM billing.payments
             """
             + where
@@ -192,6 +197,9 @@ async def list_payments(
             verification_sts=row[6],
             verified_by=row[7],
             paid_at=row[8],
+            receipt_blob_path=row[9],
+            receipt_uploaded_by=row[10],
+            receipt_uploaded_at=row[11],
         )
         for row in result.all()
     ]

@@ -80,6 +80,10 @@ class Payment(UUIDPrimaryKeyMixin, Base):
         DateTime(timezone=True), nullable=False, server_default="now()"
     )
     receipt_blob_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_uploaded_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_uploaded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class Expense(UUIDPrimaryKeyMixin, Base):

@@ -124,17 +124,17 @@ well-formed base64url (32 bytes) — PyJWT >= 2.15 rejects malformed segments wi
 
 ## 4. Per-role matrix
 
-Source of truth: `tests/qa/test_rbac_matrix.py` (5 roles × 17 non-SAS endpoints).
+Source of truth: `tests/qa/test_rbac_matrix.py` (5 roles × 25 non-SAS endpoints).
 
 | Role | What it unlocks | Seeded data it can see |
 |---|---|---|
 | **principal** | Everything: leads, ledgers, payments, verify, expenses, cash flow, invoice job, announcements create, feedback list/reply | All 9 leads, all 3 ledgers, all 7 payments, all 5 expenses, all announcements, all feedback |
-| **admin_finance** | Identical to principal across all 17 endpoints | Same as principal |
+| **admin_finance** | Identical to principal across all 25 endpoints | Same as principal |
 | **teacher** | `POST /v1/engagement/announcements` only | Can create announcements; no leads/billing/feedback-list access |
 | **enrolled_parent** | Own-child ledger (oid owner check), payment proof, feedback submit; scoped announcements (needs `student_level`) | Only their own child's ledger + payments |
 | **prospective_parent** | Public inquiry only (`POST /v1/admissions/inquiries`) | Least privileged — no staff/parent screens |
 
-> **Note:** `principal` and `admin_finance` have identical access across all 17
+> **Note:** `principal` and `admin_finance` have identical access across all 25
 > non-SAS endpoints; the differences between them live in the SAS routes, not here.
 
 ### Per-guardian parent tokens

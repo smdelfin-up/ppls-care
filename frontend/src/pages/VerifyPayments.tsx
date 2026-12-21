@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Payment, VerificationStatus } from '../api/types';
 import { useRequireRole } from '../auth/AuthContext';
@@ -11,8 +12,13 @@ import { useRequireRole } from '../auth/AuthContext';
  * Endpoints:
  *   - GET    /v1/billing/payments[?verification_sts=...]  (staff-only list)
  *   - PATCH  /v1/billing/payments/{paymentId}/verify       (Verified | Rejected)
+ *   - POST   /v1/billing/payments/{paymentId}/receipt      (BIR paper receipt photo)
+ *   - GET    /v1/billing/payments/{paymentId}/receipt      (read-only SAS URL)
  *
  * QA-05: only a Verified decision touches the ledger balance — the UI says so.
+ * P-4.10 (revised): official receipts are BIR-issued paper receipts — staff
+ * photograph the paper receipt handed to the guardian and upload the photo
+ * here; "View" opens a short-lived (~1 h) read-only SAS URL.
  */
 
 const FILTERS: Array<{ label: string; value: VerificationStatus | 'All' }> = [
@@ -37,6 +43,9 @@ export default function VerifyPaymentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<Payment | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
 
   async function load(f: VerificationStatus | 'All') {
     setLoading(true);
@@ -72,9 +81,11 @@ export default function VerifyPaymentsPage() {
     setError(null);
     try {
       const updated = await api.verifyPayment(payment.payment_id, { decision });
+      // Merge (not replace): the verify response omits list-only fields
+      // (amount_paid, receipt_*), which must survive on the row.
       setPayments((prev) =>
         prev
-          ? prev.map((p) => (p.payment_id === updated.payment_id ? updated : p))
+          ? prev.map((p) => (p.payment_id === updated.payment_id ? { ...p, ...updated } : p))
           : prev,
       );
     } catch (err) {
@@ -84,14 +95,79 @@ export default function VerifyPaymentsPage() {
     }
   }
 
+  /** Open the hidden file picker for a payment's BIR receipt photo. */
+  function openReceiptPicker(payment: Payment) {
+    setReceiptTarget(payment);
+    receiptInputRef.current?.click();
+  }
+
+  /** Upload the chosen photo as the payment's receipt (replaces any existing one). */
+  async function handleReceiptFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file after a failure
+    const target = receiptTarget;
+    setReceiptTarget(null);
+    if (!file || !target) return;
+    setReceiptBusyId(target.payment_id);
+    setError(null);
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const result = await api.uploadReceipt(target.payment_id, form);
+      setPayments((prev) =>
+        prev
+          ? prev.map((p) =>
+              p.payment_id === target.payment_id
+                ? {
+                    ...p,
+                    receipt_blob_path: result.receipt_blob_path,
+                    receipt_uploaded_by: result.receipt_uploaded_by,
+                    receipt_uploaded_at: result.receipt_uploaded_at,
+                  }
+                : p,
+            )
+          : prev,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Receipt upload failed.');
+    } finally {
+      setReceiptBusyId(null);
+    }
+  }
+
+  /** Open the stored receipt photo via a short-lived read-only SAS URL. */
+  async function viewReceipt(payment: Payment) {
+    setReceiptBusyId(payment.payment_id);
+    setError(null);
+    try {
+      const receipt = await api.getReceipt(payment.payment_id);
+      window.open(receipt.url, '_blank', 'noopener');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to fetch the receipt link.');
+    } finally {
+      setReceiptBusyId(null);
+    }
+  }
+
 
   return (
     <div className="p-6">
       <h1 className="text-xl font-semibold">Verify Payments</h1>
       <p className="mt-1 text-sm text-slate-600">
         Review submitted proofs of payment. Only a <strong>Verified</strong> decision
-        updates the student's ledger balance (QA-05).
+        updates the student's ledger balance (QA-05). Official receipts are BIR-issued
+        paper receipts — upload a photo of the receipt handed to the guardian.
       </p>
+
+      {/* Hidden picker for the BIR paper receipt photo (per-row Upload/Replace). */}
+      <input
+        ref={receiptInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => void handleReceiptFile(e)}
+      />
 
       <div className="mt-4 flex gap-2">
         {FILTERS.map((f) => (
@@ -136,6 +212,7 @@ export default function VerifyPaymentsPage() {
                 <th className="px-3 py-2">Reference</th>
                 <th className="px-3 py-2">Proof</th>
                 <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Receipt</th>
                 <th className="px-3 py-2">Actions</th>
               </tr>
             </thead>
@@ -172,6 +249,28 @@ export default function VerifyPaymentsPage() {
                     >
                       {p.verification_sts}
                     </span>
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <div className="flex gap-2">
+                      {p.receipt_blob_path && (
+                        <button
+                          type="button"
+                          disabled={receiptBusyId !== null}
+                          onClick={() => void viewReceipt(p)}
+                          className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          {receiptBusyId === p.payment_id ? '…' : 'View'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId !== null || receiptBusyId !== null}
+                        onClick={() => openReceiptPicker(p)}
+                        className="rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                      >
+                        {p.receipt_blob_path ? 'Replace' : 'Upload'}
+                      </button>
+                    </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {p.verification_sts === 'Pending' ? (

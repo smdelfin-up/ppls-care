@@ -1,186 +1,78 @@
-"""Receipt generation on PaymentVerified (P-4.10).
+"""Receipt photo upload on payments (P-4.10, revised).
 
-When a ``billing.payment.verified`` event is delivered to the billing-svc
-consumer webhook with ``decision == "Verified"``, this module:
+PPLS official receipts are BIR-issued paper receipts — the system no longer
+generates receipt PDFs. Instead, PPLS staff photograph the paper receipt
+handed to the guardian and upload the photo against the payment:
 
-  1. renders the official receipt (school name, receipt no, student, amount,
-     channel, date) — ``templates/receipt.html`` is the canonical layout;
-     the PDF is built from reportlab flowables driven by the same
-     ``ReceiptData`` (reportlab 4.x ships no HTML parser),
-  2. uploads the PDF to Azure Blob Storage (``ppls-receipts`` container)
-     at ``receipts/{payment_id}.pdf``,
-  3. persists the ``blob://`` URI on ``billing.payments.receipt_blob_path``.
+  1. :func:`validate_receipt_image` checks the upload (non-empty, <= 5 MB,
+     jpeg/png/webp) **before** the blob store is touched, so invalid uploads
+     never create orphan blobs,
+  2. :func:`store_receipt_photo` uploads the photo to Azure Blob Storage
+     (``ppls-receipts`` container) at ``receipts/{payment_id}{ext}``,
+  3. persists the ``blob://`` URI on ``billing.payments.receipt_blob_path``
+     together with ``receipt_uploaded_by`` / ``receipt_uploaded_at``.
 
-Idempotency: a re-delivered event for a payment that already has a
-``receipt_blob_path`` returns the stored URI without re-uploading; payments
-that are not ``Verified`` produce no receipt.
+Re-uploading a payment's receipt replaces the stored URI (the previous blob
+stays in the private container — harmless, superseded), mirroring the
+student-photo upload pattern (admissions-svc ``routers/students.py``).
 """
 
 from __future__ import annotations
 
-import io
-from dataclasses import dataclass
-from decimal import Decimal
-from pathlib import Path
-from xml.sax.saxutils import escape
+from datetime import UTC, datetime
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
-from models import FeeSchedule, Payment, StudentLedger
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import select
+from fastapi import HTTPException
+from models import Payment
 from sqlalchemy.ext.asyncio import AsyncSession
 
-SCHOOL_NAME = "PPLS-CARE"
 RECEIPTS_CONTAINER = "ppls-receipts"
 
-_TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
-_env = Environment(
-    loader=FileSystemLoader(str(_TEMPLATE_DIR)),
-    autoescape=True,
-    undefined=StrictUndefined,
-)
+# Accepted image MIME types -> blob file extension (same set as student photos).
+ALLOWED_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+MAX_RECEIPT_BYTES = 5 * 1024 * 1024  # 5 MB cap per photo
 
 
-@dataclass(frozen=True)
-class ReceiptData:
-    """Every field on the receipt (see ``templates/receipt.html``)."""
+def validate_receipt_image(content: bytes, content_type: str | None) -> str:
+    """Validate an uploaded receipt photo; return its blob file extension.
 
-    receipt_no: str
-    school_name: str
-    student_ref_id: str
-    level_name: str
-    school_year: str
-    amount_paid: str
-    payment_channel: str
-    reference_no: str
-    paid_at: str
-    balance: str
-    ledger_status: str
-    verified_by: str
-
-    @property
-    def rows(self) -> list[tuple[str, str]]:
-        """Label/value pairs in receipt order (shared by HTML + PDF)."""
-        return [
-            ("Receipt No.", self.receipt_no),
-            ("Date", self.paid_at),
-            ("Student", self.student_ref_id),
-            ("Level", f"{self.level_name} ({self.school_year})"),
-            ("Channel", self.payment_channel),
-            ("Reference No.", self.reference_no),
-            ("Amount Paid", self.amount_paid),
-            ("Balance", self.balance),
-            ("Ledger Status", self.ledger_status),
-            ("Verified By", self.verified_by),
-        ]
-
-
-def render_receipt_html(data: ReceiptData) -> str:
-    """Render ``templates/receipt.html`` to an HTML receipt."""
-    return _env.get_template("receipt.html").render(**data.__dict__)
-
-
-def render_receipt_pdf(data: ReceiptData) -> bytes:
-    """Render the receipt as an A4 PDF mirroring the HTML template layout."""
-    styles = getSampleStyleSheet()
-    body = styles["BodyText"]
-    table_data = [
-        [Paragraph(escape(label), body), Paragraph(escape(value), body)]
-        for label, value in data.rows
-    ]
-    table = Table(table_data, colWidths=[55 * mm, 95 * mm])
-    table.setStyle(
-        TableStyle(
-            [
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-            ]
-        )
-    )
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, pageCompression=0)
-    doc.build(
-        [
-            Paragraph(escape(data.school_name), styles["Title"]),
-            Paragraph("Official Receipt", styles["Heading2"]),
-            Spacer(1, 6 * mm),
-            table,
-            Spacer(1, 6 * mm),
-            Paragraph("Thank you for your payment.", body),
-        ]
-    )
-    return buf.getvalue()
-
-    return buf.getvalue()
-
-
-def _fmt_money(value: Decimal) -> str:
-    """Format money for display with 2 dp (NUMERIC(10,2) precision)."""
-    return f"{value:,.2f}"
-
-
-def make_receipt_data(
-    payment: Payment, ledger: StudentLedger, fee: FeeSchedule
-) -> ReceiptData:
-    """Build ``ReceiptData`` from the payment/ledger/fee-schedule rows."""
-    return ReceiptData(
-        receipt_no=f"RCP-{payment.payment_id.hex.upper()}",
-        school_name=SCHOOL_NAME,
-        student_ref_id=str(ledger.student_ref_id),
-        level_name=fee.level_name,
-        school_year=fee.school_year,
-        amount_paid=_fmt_money(payment.amount_paid),
-        payment_channel=payment.payment_channel,
-        reference_no=payment.reference_no or "",
-        paid_at=payment.paid_at.strftime("%Y-%m-%d %H:%M:%S %Z"),
-        balance=_fmt_money(ledger.balance),
-        ledger_status=ledger.ledger_status,
-        verified_by=payment.verified_by or "",
-    )
-
-
-async def generate_receipt(
-    db: AsyncSession,
-    payment_id: object,
-    blob_store,
-) -> str | None:
-    """Generate the receipt PDF for a verified payment and store it to Blob.
-
-    Returns the ``blob://`` URI of the stored receipt, or ``None`` when the
-    payment does not exist or is not ``Verified``. Idempotent: a payment
-    that already has a ``receipt_blob_path`` returns the stored URI without
-    re-uploading.
+    Raises ``HTTPException(422)`` for empty files, the 5 MB cap, and
+    non-image MIME types — all before the blob store is touched.
     """
-    payment = await db.get(Payment, payment_id)
-    if payment is None:
-        return None
-    if payment.receipt_blob_path:
-        return payment.receipt_blob_path
-    if payment.verification_sts != "Verified":
-        return None
-
-    ledger = (
-        await db.execute(
-            select(StudentLedger).where(
-                StudentLedger.ledger_id == payment.ledger_id
-            )
+    if not content:
+        raise HTTPException(status_code=422, detail="Uploaded file is empty.")
+    if len(content) > MAX_RECEIPT_BYTES:
+        raise HTTPException(
+            status_code=422, detail="Receipt photo exceeds the 5 MB size limit."
         )
-    ).scalar_one()
-    fee = (
-        await db.execute(
-            select(FeeSchedule).where(FeeSchedule.fee_id == ledger.fee_id)
+    extension = ALLOWED_IMAGE_TYPES.get(content_type or "")
+    if extension is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Receipt photo must be image/jpeg, image/png, or image/webp.",
         )
-    ).scalar_one()
+    return extension
 
-    data = make_receipt_data(payment, ledger, fee)
-    pdf = render_receipt_pdf(data)
-    blob_path = f"receipts/{payment.payment_id}.pdf"
-    uri = await blob_store.upload(blob_path, pdf)
+
+async def store_receipt_photo(
+    db: AsyncSession,
+    payment: Payment,
+    blob_store,
+    content: bytes,
+    content_type: str | None,
+    uploaded_by: str,
+) -> str:
+    """Upload a receipt photo for ``payment`` and persist its blob URI.
+
+    The caller resolves the payment (404 when missing) and passes the raw
+    upload; the image is validated here before the blob store is touched.
+    Returns the ``blob://`` URI stored on ``receipt_blob_path``.
+    """
+    extension = validate_receipt_image(content, content_type)
+    path = f"receipts/{payment.payment_id}{extension}"
+    uri = await blob_store.upload(path, content)
     payment.receipt_blob_path = uri
+    payment.receipt_uploaded_by = uploaded_by
+    payment.receipt_uploaded_at = datetime.now(UTC)
     await db.commit()
     return uri

@@ -1,4 +1,4 @@
-"""QA-11 — RBAC matrix: 5 roles × 23 endpoints across 3 services.
+"""QA-11 — RBAC matrix: 5 roles × 25 endpoints across 3 services.
 
 Verifies the role-based access-control gate on every non-SAS endpoint:
 
@@ -10,7 +10,7 @@ Verifies the role-based access-control gate on every non-SAS endpoint:
 * The single **public** endpoint (POST /v1/admissions/inquiries) requires no
   token and is exercised via the persona cross-product (no auth header).
 
-Endpoint count: **23** non-SAS routes (the SAS document-download route
+Endpoint count: **25** non-SAS routes (the SAS document-download route
 ``GET /v1/admissions/leads/documents/{id}/download`` is excluded — it is a
 blob-URL generator, not a data endpoint, and is covered by the SAS QA item;
 the student-photos SAS route ``GET /v1/admissions/students/{id}/photos``
@@ -19,7 +19,7 @@ by QA-12).
 
 Services:
   admissions-svc  → 127.0.0.1:8000  (10 endpoints)
-  billing-svc     → 127.0.0.1:8001  (9 endpoints)
+  billing-svc     → 127.0.0.1:8001  (11 endpoints)
   engagement-svc  → 127.0.0.1:8002  (4 endpoints)
 
 Roles (from ``ppls_core.rbac.Role``):
@@ -64,7 +64,7 @@ ROLES = [
 ]
 
 # ---------------------------------------------------------------------------
-# Endpoint definitions (23 non-SAS routes)
+# Endpoint definitions (25 non-SAS routes)
 # ---------------------------------------------------------------------------
 
 
@@ -78,7 +78,7 @@ class Endpoint:
 
 
 ENDPOINTS: list[Endpoint] = [
-    # --- admissions-svc (8) ---
+    # --- admissions-svc (10) ---
     Endpoint("POST", "/v1/admissions/inquiries", "admissions", (), "inquiries"),
     Endpoint(
         # Student Bios roster: all students for staff, own children for parents.
@@ -122,7 +122,7 @@ ENDPOINTS: list[Endpoint] = [
         "POST", "/v1/admissions/leads/{lead_id}/enroll", "admissions",
         ("principal", "admin_finance"), "leads_enroll",
     ),
-    # --- billing-svc (9) ---
+    # --- billing-svc (11) ---
     Endpoint(
         "GET", "/v1/billing/ledgers/{student_id}", "billing",
         ("principal", "admin_finance", "enrolled_parent"), "ledgers_get",
@@ -148,6 +148,16 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint(
         "PATCH", "/v1/billing/payments/{payment_id}/verify", "billing",
         ("principal", "admin_finance"), "payments_verify",
+    ),
+    Endpoint(
+        # BIR paper receipt photo upload: staff-only (P-4.10, revised).
+        "POST", "/v1/billing/payments/{payment_id}/receipt", "billing",
+        ("principal", "admin_finance"), "payments_receipt_upload",
+    ),
+    Endpoint(
+        # Receipt photo SAS URL: staff-only (P-4.10, revised).
+        "GET", "/v1/billing/payments/{payment_id}/receipt", "billing",
+        ("principal", "admin_finance"), "payments_receipt_view",
     ),
     Endpoint(
         "POST", "/v1/billing/expenses", "billing",
@@ -308,7 +318,7 @@ def test_no_auth_rejected(endpoint: Endpoint) -> None:
 
 @pytest.mark.parametrize(("endpoint", "role"), RBAC_CASES, ids=RBAC_IDS)
 def test_rbac_matrix(endpoint: Endpoint, role: str) -> None:
-    """5 roles × 23 endpoints: allowed roles pass, denied roles get 403.
+    """5 roles × 25 endpoints: allowed roles pass, denied roles get 403.
 
     The RBAC gate (``get_current_user`` + ``require_role``) is a router-level
     dependency that runs before body validation, so an empty ``{}`` body is

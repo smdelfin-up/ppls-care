@@ -216,6 +216,38 @@ export interface Payment {
   verification_sts: VerificationStatus;
   verified_by?: string | null;
   paid_at?: string;
+  /** `blob://` URI of the staff-uploaded BIR paper receipt photo; null until uploaded. */
+  receipt_blob_path?: string | null;
+  /** Entra user id of the staff member who uploaded the receipt photo. */
+  receipt_uploaded_by?: string | null;
+  /** When the receipt photo was uploaded. */
+  receipt_uploaded_at?: string | null;
+}
+
+/**
+ * POST /v1/billing/payments/{paymentId}/receipt response (billing-svc
+ * `routers/receipts.py`). PPLS official receipts are BIR-issued paper
+ * receipts — staff photograph the paper receipt and upload the photo; this
+ * is the persisted result.
+ */
+export interface ReceiptUploadResult {
+  payment_id: string;
+  receipt_blob_path: string;
+  receipt_uploaded_by: string;
+  receipt_uploaded_at: string;
+}
+
+/**
+ * GET /v1/billing/payments/{paymentId}/receipt response (billing-svc
+ * `routers/receipts.py`) — read-only SAS URL (~1 h) for the receipt photo.
+ */
+export interface ReceiptView {
+  payment_id: string;
+  receipt_blob_path: string;
+  receipt_uploaded_by?: string | null;
+  receipt_uploaded_at?: string | null;
+  url: string;
+  expires_at: string;
 }
 
 export type PaymentDecision = 'Verified' | 'Rejected';

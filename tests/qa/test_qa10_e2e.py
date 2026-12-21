@@ -1,10 +1,10 @@
-"""QA-10 — end-to-end enrollment→ledger→receipt flow (P-9.10).
+"""QA-10 — end-to-end enrollment→ledger→verification flow (P-9.10).
 
 Drives the full cross-service journey against the three live services (started
 by ``qa.yml``) and asserts the whole chain plus the NUMERIC(10,2) balance math:
 
     inquiry → enroll → StudentEnrolled → ledger created
-    → proof upload → verify → PaymentVerified → receipt PDF + parent notification
+    → proof upload → verify → PaymentVerified → parent notification
 
 The test acts as the **Event Grid broker**: in CI the services publish their
 domain events to the in-process mock topic endpoint (``PPLS_MOCK_EVENTGRID_PORT``,
@@ -16,12 +16,12 @@ webhook that would receive it in production:
 * ``billing.payment.verified`` → engagement-svc ``POST /v1/engagement/events``
   (parent "payment received" notification, P-5.6).
 
-The receipt PDF (P-4.10) is produced by driving the real
-``services.receipt.generate_receipt`` in-process against the live DB with a mock
-blob store: CI has no real Azure account (dummy blob connection string), so the
-live billing-svc consumer's blob upload cannot succeed here. This mirrors
-``services/billing-svc/verify_p410.py``. Asserted: a valid PDF is rendered and
-``billing.payments.receipt_blob_path`` is persisted.
+Receipts (P-4.10, revised): PPLS official receipts are BIR-issued paper
+receipts — the system never generates receipt PDFs. Staff photograph the paper
+receipt and upload it via ``POST /v1/billing/payments/{id}/receipt`` (covered
+by QA-13, ``test_qa13_receipt_photos.py``). Asserted here: verification emits
+no receipt artifact — the payment row carries no ``receipt_blob_path`` until
+staff upload one, and the receipt endpoints are gated/validated as specified.
 
 Live-service test: skips when any of the three services is unreachable (or
 ``DATABASE_URL`` is unset), unless ``PPLS_QA_REQUIRE_LIVE=1`` (CI), in which case
@@ -33,21 +33,19 @@ import asyncio
 import json
 import os
 import socket
-import sys
 import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlparse
 
 import jwt
 import pytest
 import requests
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 
 REQUIRE_LIVE = os.environ.get("PPLS_QA_REQUIRE_LIVE") == "1"
 MOCK_PORT = int(os.environ.get("PPLS_MOCK_EVENTGRID_PORT", "9000"))
@@ -57,7 +55,7 @@ _ADMISSIONS = os.environ.get("PPLS_ADMISSIONS_URL", "http://127.0.0.1:8000")
 _BILLING = os.environ.get("PPLS_BILLING_URL", "http://127.0.0.1:8001")
 _ENGAGEMENT = os.environ.get("PPLS_ENGAGEMENT_URL", "http://127.0.0.1:8002")
 
-# Billing facts (consistent with QA-04/05/06 + verify_p410.py): tuition
+# Billing facts (consistent with QA-04/05/06): tuition
 # 12,000.00 at a 15% sibling discount -> total_due 10,200.00; one payment of
 # 2,000.00 -> balance 8,200.00, "Partially Paid".
 SCHOOL_YEAR = "2026-2027"
@@ -66,8 +64,6 @@ DISC = Decimal("15.00")
 TOTAL_DUE = Decimal("10200.00")
 PAID = Decimal("2000.00")
 BALANCE = Decimal("8200.00")
-
-RECEIPTS_CONTAINER = "ppls-receipts"
 
 # Unique level name so the seeded fee schedule (and the student's
 # level_enrolled) never collide with other QA tests or seed data.
@@ -251,91 +247,6 @@ def _read_ledger(database_url: str, student_id: uuid.UUID) -> dict:
     return asyncio.run(_run())
 
 
-def _read_receipt_path(database_url: str, payment_id: uuid.UUID):
-    async def _run():
-        engine = create_async_engine(database_url)
-        try:
-            async with engine.connect() as conn:
-                row = (
-                    await conn.execute(
-                        text(
-                            "SELECT receipt_blob_path FROM billing.payments "
-                            "WHERE payment_id = :pid"
-                        ),
-                        {"pid": payment_id},
-                    )
-                ).scalar_one()
-        finally:
-            await engine.dispose()
-        return row
-
-    return asyncio.run(_run())
-
-
-def _generate_receipt(database_url: str, payment_id: uuid.UUID) -> tuple[str, bytes]:
-    """Drive the real ``generate_receipt`` in-process with a mock blob store.
-
-    CI has no real Azure account, so the live billing-svc consumer's blob upload
-    cannot succeed; this mirrors ``services/billing-svc/verify_p410.py``
-    (MockBlobStore). Returns ``(receipt_uri, pdf_bytes)``.
-    """
-    svc_dir = Path(__file__).resolve().parents[2] / "services" / "billing-svc"
-    if str(svc_dir) not in sys.path:
-        sys.path.insert(0, str(svc_dir))
-    # The bare module names ``services`` and ``models`` are shared by every
-    # service directory on pytest's pythonpath. QA-07 already imported
-    # engagement-svc's ``services`` package (for ``notify``), so
-    # ``from services.receipt import ...`` resolves against the wrong package
-    # and raises ModuleNotFoundError. Load billing-svc's ``models`` and
-    # ``receipt`` modules directly by file path instead, so receipt.py's own
-    # ``from models import ...`` binds billing's ORM classes. The prior
-    # ``models`` binding is restored so no other test is affected.
-    import importlib.util
-
-    def _load_module(name: str, path: Path):
-        spec = importlib.util.spec_from_file_location(name, path)
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[name] = mod
-        spec.loader.exec_module(mod)
-        return mod
-
-    _prev_models = sys.modules.get("models")
-    try:
-        _load_module("models", svc_dir / "models.py")
-        _receipt_mod = _load_module(
-            "ppls_billing_receipt", svc_dir / "services" / "receipt.py"
-        )
-        generate_receipt = _receipt_mod.generate_receipt
-    finally:
-        if _prev_models is None:
-            sys.modules.pop("models", None)
-        else:
-            sys.modules["models"] = _prev_models
-
-    class _MockBlob:
-        def __init__(self) -> None:
-            self.uploads: dict[str, bytes] = {}
-
-        async def upload(self, path: str, data: bytes) -> str:
-            self.uploads[path.lstrip("/")] = data
-            return f"blob://{RECEIPTS_CONTAINER}/{path.lstrip('/')}"
-
-    blob = _MockBlob()
-
-    async def _run() -> str | None:
-        engine = create_async_engine(database_url)
-        session = AsyncSession(engine)
-        try:
-            return await generate_receipt(session, payment_id, blob)
-        finally:
-            await session.close()
-            await engine.dispose()
-
-    uri = asyncio.run(_run())
-    pdf = blob.uploads.get(f"receipts/{payment_id}.pdf", b"")
-    return uri, pdf
-
-
 def _cleanup(database_url: str, ids: dict) -> None:
     async def _run() -> None:
         engine = create_async_engine(database_url)
@@ -383,7 +294,7 @@ def _cleanup(database_url: str, ids: dict) -> None:
 
 @pytest.fixture(scope="module")
 def chain(_mock_eventgrid):
-    """Run the full enrollment→ledger→receipt chain once; yield its state.
+    """Run the full enrollment→ledger→verification chain once; yield its state.
 
     The test acts as the Event Grid broker, forwarding each captured domain
     event to the consumer webhook that would receive it in production.
@@ -450,11 +361,10 @@ def chain(_mock_eventgrid):
     )
     verified_event_id = uuid.UUID(verified_event["id"])
 
-    # 7. Receipt PDF: drive the real generate_receipt in-process (mock blob).
-    receipt_uri, pdf_bytes = _generate_receipt(database_url, payment_id)
-    receipt_path_db = _read_receipt_path(database_url, payment_id)
-
-    # 8. Forward PaymentVerified to the engagement consumer -> notification.
+    # 7. Forward PaymentVerified to the engagement consumer -> notification.
+    #    (No receipt step: P-4.10 revised — receipts are BIR paper receipts
+    #    photographed and uploaded by staff, QA-13; verification produces no
+    #    receipt artifact.)
     r = _post(_ENGAGEMENT, "/v1/engagement/events", [verified_event])
     assert r.status_code == 200, r.text
     notif_resp = r.json()
@@ -477,9 +387,6 @@ def chain(_mock_eventgrid):
         "payment": payment,
         "verify_resp": verify_resp,
         "verified_event": verified_event,
-        "receipt_uri": receipt_uri,
-        "pdf_bytes": pdf_bytes,
-        "receipt_path_db": receipt_path_db,
         "notif_resp": notif_resp,
     }
 
@@ -564,16 +471,57 @@ def test_payment_verified_event_emitted(chain: dict) -> None:
     assert data["ledger_status"] == "Partially Paid"
 
 
-def test_receipt_pdf_produced(chain: dict) -> None:
-    """QA-10: PaymentVerified -> a valid receipt PDF + persisted blob path."""
+def test_no_receipt_generated_on_verify(chain: dict) -> None:
+    """QA-10 (P-4.10, revised): verification produces NO receipt artifact.
+
+    Official receipts are BIR-issued paper receipts — staff photograph them and
+    upload the photo (QA-13). Until then the payment row must carry no
+    ``receipt_blob_path`` / ``receipt_uploaded_by`` / ``receipt_uploaded_at``,
+    and the receipt endpoints must reflect that (GET -> 404 "no photo").
+    """
     payment_id = chain["payment_id"]
-    expected_uri = f"blob://{RECEIPTS_CONTAINER}/receipts/{payment_id}.pdf"
-    assert chain["receipt_uri"] == expected_uri
-    assert chain["receipt_path_db"] == expected_uri  # persisted on the payment
-    pdf = chain["pdf_bytes"]
-    assert pdf.startswith(b"%PDF-"), "receipt is not a valid PDF"
-    assert f"RCP-{payment_id.hex.upper()}".encode() in pdf, "receipt no missing"
-    assert b"2,000.00" in pdf, "amount missing from receipt"
+    r = requests.get(
+        f"{_BILLING}/v1/billing/payments",
+        params={"verification_sts": "Verified"},
+        headers={"Authorization": f"Bearer {_principal_token()}"},
+        timeout=15,
+    )
+    assert r.status_code == 200, r.text
+    row = next(
+        (p for p in r.json() if p["payment_id"] == str(payment_id)),
+        None,
+    )
+    assert row is not None, "verified payment missing from the staff list"
+    assert row["receipt_blob_path"] is None
+    assert row["receipt_uploaded_by"] is None
+    assert row["receipt_uploaded_at"] is None
+
+    # GET receipt -> 404: the payment exists but no photo is on file.
+    r = requests.get(
+        f"{_BILLING}/v1/billing/payments/{payment_id}/receipt",
+        headers={"Authorization": f"Bearer {_principal_token()}"},
+        timeout=15,
+    )
+    assert r.status_code == 404
+    assert "no receipt photo" in r.json()["detail"].lower()
+
+
+def test_receipt_upload_validated_before_blob(chain: dict) -> None:
+    """QA-10 (P-4.10, revised): the upload endpoint validates pre-blob.
+
+    A non-image MIME (pdf) on an existing payment is rejected with 422 before
+    the blob store is touched — CI-safe with the dummy blob connection string,
+    and proof that no orphan blob can be created by a bad upload.
+    """
+    payment_id = chain["payment_id"]
+    r = requests.post(
+        f"{_BILLING}/v1/billing/payments/{payment_id}/receipt",
+        files={"file": ("receipt.pdf", b"%PDF-1.4 fake", "application/pdf")},
+        headers={"Authorization": f"Bearer {_principal_token()}"},
+        timeout=15,
+    )
+    assert r.status_code == 422
+    assert "image/jpeg" in r.json()["detail"]
 
 
 def test_parent_notification_dispatched(chain: dict) -> None:

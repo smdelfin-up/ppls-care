@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS billing.expenses (
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- P-4.10 migration: receipt PDF location on payments (idempotent for
--- databases created before this column existed).
+-- P-4.10 migration: receipt location on payments (idempotent for
+-- databases created before this column existed). Since the P-4.10 revision,
+-- this holds the blob:// URI of the staff-uploaded photo of the BIR-issued
+-- paper receipt (the system no longer generates receipt PDFs).
 ALTER TABLE billing.payments ADD COLUMN IF NOT EXISTS receipt_blob_path VARCHAR(255);
+
+-- P-4.10 revision migration: receipt photo upload audit columns (idempotent;
+-- see also 009_receipt_photo_upload.sql).
+ALTER TABLE billing.payments ADD COLUMN IF NOT EXISTS receipt_uploaded_by VARCHAR(128);
+ALTER TABLE billing.payments ADD COLUMN IF NOT EXISTS receipt_uploaded_at TIMESTAMPTZ;

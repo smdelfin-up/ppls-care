@@ -3,11 +3,12 @@
 Builds the billing microservice app: JSON request logging (via
 ``ppls_core``), CORS from shared settings, a liveness probe, the
 ``StudentEnrolled`` event consumer (P-4.4) that initializes student ledgers,
-the ``PaymentVerified`` receipt consumer (P-4.10) that renders + stores the
-receipt PDF, the ledger read endpoint (P-4.5)
-``GET /v1/billing/ledgers/{studentId}``, and the proof-of-payment upload
-endpoint (P-4.6) ``POST /v1/billing/payments/proof``, plus the InvoiceDue
-job trigger (P-4.9) ``POST /v1/billing/jobs/invoice-due/run``.
+the ledger read endpoint (P-4.5) ``GET /v1/billing/ledgers/{studentId}``,
+the proof-of-payment upload endpoint (P-4.6)
+``POST /v1/billing/payments/proof``, the receipt photo endpoints (P-4.10,
+revised — BIR paper receipts) ``POST/GET /v1/billing/payments/{id}/receipt``,
+plus the InvoiceDue job trigger (P-4.9)
+``POST /v1/billing/jobs/invoice-due/run``.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from ppls_core.config import get_settings
 from ppls_core.db import create_engine, create_session_factory
 from ppls_core.events import EventGridPublisher
 from ppls_core.logging import get_logger
-from routers import cashflow, expenses, invoice_due, ledgers, payments, verify
+from routers import cashflow, expenses, invoice_due, ledgers, payments, receipts, verify
 from services.receipt import RECEIPTS_CONTAINER
 
 SERVICE_NAME = "billing-svc"
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(payments.router)
     app.include_router(payments.staff_router)
     app.include_router(verify.router)
+    app.include_router(receipts.router)
     app.include_router(expenses.router)
     app.include_router(cashflow.router)
     app.include_router(invoice_due.router)

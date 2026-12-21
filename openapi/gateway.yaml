@@ -651,6 +651,107 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Payment already verified (idempotent guard).
+  /v1/billing/payments/{paymentId}/receipt:
+    post:
+      tags:
+      - payments
+      operationId: uploadReceiptPhoto
+      summary: Upload the BIR paper receipt photo (staff)
+      description: 'PPLS official receipts are BIR-issued paper receipts — the system
+        no
+
+        longer generates receipt PDFs. Staff photograph the paper receipt
+
+        handed to the guardian and upload it here (multipart `file`;
+
+        `image/jpeg`, `image/png`, or `image/webp`, max 5 MB — validated
+
+        before the blob store is touched). The photo is stored in the
+
+        `ppls-receipts` container at `receipts/{payment_id}{ext}` and its
+
+        `blob://` URI is persisted on `billing.payments.receipt_blob_path`
+
+        together with `receipt_uploaded_by` / `receipt_uploaded_at`.
+
+        Re-uploading replaces the stored photo. Independent of the verify
+
+        transition (a receipt photo may be uploaded for any payment).
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Receipt photo (jpeg/png/webp, max 5 MB).
+      responses:
+        '201':
+          description: Receipt photo stored on the payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptUpload'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    get:
+      tags:
+      - payments
+      operationId: getReceiptPhoto
+      summary: Get a read-only SAS URL for the receipt photo (staff)
+      description: 'Returns a read-only Azure Blob SAS URL (~1 hour) for the payment''s
+
+        receipt photo, plus the persisted receipt audit fields. 404 when the
+
+        payment does not exist or no receipt photo is on file.
+
+        '
+      x-roles:
+      - Principal/Admin
+      - Admin/Finance
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Receipt photo link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/engagement/announcements:
     post:
       tags:
@@ -1362,6 +1463,76 @@ components:
           type: string
           nullable: true
         paid_at:
+          type: string
+          format: date-time
+        receipt_blob_path:
+          type: string
+          nullable: true
+          description: '`blob://` URI of the staff-uploaded photo of the BIR-issued
+            paper
+
+            receipt (P-4.10 revised). Null until a photo is uploaded.'
+        receipt_uploaded_by:
+          type: string
+          nullable: true
+          description: Entra user id of the staff member who uploaded the photo.
+        receipt_uploaded_at:
+          type: string
+          format: date-time
+          nullable: true
+    ReceiptUpload:
+      type: object
+      description: 'POST /v1/billing/payments/{paymentId}/receipt response (P-4.10
+
+        revised — BIR paper receipts). The persisted result of a staff
+
+        receipt-photo upload.'
+      required:
+      - payment_id
+      - receipt_blob_path
+      - receipt_uploaded_by
+      - receipt_uploaded_at
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        receipt_blob_path:
+          type: string
+          description: '`blob://` URI of the stored receipt photo.'
+        receipt_uploaded_by:
+          type: string
+          description: Entra user id of the uploader.
+        receipt_uploaded_at:
+          type: string
+          format: date-time
+    ReceiptView:
+      type: object
+      description: 'GET /v1/billing/payments/{paymentId}/receipt response (P-4.10
+
+        revised). Read-only SAS URL (~1 hour) for the receipt photo.'
+      required:
+      - payment_id
+      - receipt_blob_path
+      - url
+      - expires_at
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        receipt_blob_path:
+          type: string
+        receipt_uploaded_by:
+          type: string
+          nullable: true
+        receipt_uploaded_at:
+          type: string
+          format: date-time
+          nullable: true
+        url:
+          type: string
+          format: uri
+          description: Read-only Azure Blob SAS URL (~1 hour).
+        expires_at:
           type: string
           format: date-time
     TargetAudience:

@@ -27,6 +27,8 @@ import type {
   Payment,
   PaymentDecision,
   ProofSubmit,
+  ReceiptUploadResult,
+  ReceiptView,
   SasUrl,
   Student,
   StudentBio,
@@ -185,6 +187,18 @@ export const api = {
     apiFetch<Payment[]>('/v1/billing/payments', {
       query: { verification_sts: params.verification_sts },
     }),
+  /**
+   * Upload/replace the photo of the BIR-issued paper receipt (staff only;
+   * jpeg/png/webp, max 5 MB). Form field: `file`.
+   */
+  uploadReceipt: (paymentId: string, form: FormData) =>
+    apiFetch<ReceiptUploadResult>(`/v1/billing/payments/${paymentId}/receipt`, {
+      method: 'POST',
+      body: form,
+    }),
+  /** Read-only SAS URL (~1 h) for the payment's receipt photo (staff only). */
+  getReceipt: (paymentId: string) =>
+    apiFetch<ReceiptView>(`/v1/billing/payments/${paymentId}/receipt`),
   getCashFlow: (from: string, to: string) =>
     apiFetch<CashFlow>('/v1/billing/cashflow', { query: { from, to } }),
 

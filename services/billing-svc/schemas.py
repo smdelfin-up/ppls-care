@@ -133,6 +133,38 @@ class PaymentOut(BaseModel):
     verification_sts: VerificationStatus
     verified_by: str | None = None
     paid_at: datetime
+    receipt_blob_path: str | None = None
+    receipt_uploaded_by: str | None = None
+    receipt_uploaded_at: datetime | None = None
+
+
+class ReceiptUploadOut(BaseModel):
+    """POST /v1/billing/payments/{payment_id}/receipt response (P-4.10 rev.).
+
+    PPLS official receipts are BIR-issued paper receipts — the system no
+    longer generates receipt PDFs. Staff upload a photo of the paper receipt;
+    this is the persisted result (blob URI + upload audit columns).
+    """
+
+    payment_id: UUID
+    receipt_blob_path: str
+    receipt_uploaded_by: str
+    receipt_uploaded_at: datetime
+
+
+class ReceiptViewOut(BaseModel):
+    """GET /v1/billing/payments/{payment_id}/receipt response (P-4.10 rev.).
+
+    Read-only Azure Blob SAS URL (~1 hour) for the payment's receipt photo,
+    plus the persisted receipt audit fields.
+    """
+
+    payment_id: UUID
+    receipt_blob_path: str
+    receipt_uploaded_by: str | None = None
+    receipt_uploaded_at: datetime | None = None
+    url: str
+    expires_at: datetime
 
 
 class ExpenseOut(BaseModel):
