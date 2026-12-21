@@ -251,7 +251,7 @@ resource apiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = 
 // the API's documented surface (developer portal + any operation-level policy)
 // and are declared here so a redeploy from IaC reproduces them instead of
 // silently dropping them. This list mirrors openapi/gateway.yaml — the full
-// backend surface (19 operations across the three services).
+// backend surface (23 operations across the three services).
 //
 // ARM requires every {placeholder} in a urlTemplate to have a matching
 // templateParameters entry ("All template parameters used in the UriTemplate
@@ -355,6 +355,40 @@ resource opGetDocSasUrl 'Microsoft.ApiManagement/service/apis/operations@2024-05
   }
 }
 
+resource opGetStudentPhotos 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getStudentPhotos'
+  parent: api
+  properties: {
+    displayName: 'Get Student Photos'
+    method: 'GET'
+    urlTemplate: '/v1/admissions/students/{studentId}/photos'
+    description: 'Read-only SAS URLs (~1 h) for a student headshot + full-body photo.'
+    templateParameters: [
+      {
+        name: 'studentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opUploadStudentPhoto 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'uploadStudentPhoto'
+  parent: api
+  properties: {
+    displayName: 'Upload Student Photo'
+    method: 'POST'
+    urlTemplate: '/v1/admissions/students/{studentId}/photos'
+    description: 'Staff upload/replace of a student photo (jpeg/png/webp, max 5 MB).'
+    templateParameters: [
+      {
+        name: 'studentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
 // --- billing-svc ---
 resource opGetLedger 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
   name: 'getLedger'
@@ -425,6 +459,40 @@ resource opVerifyPayment 'Microsoft.ApiManagement/service/apis/operations@2024-0
     method: 'PATCH'
     urlTemplate: '/v1/billing/payments/{paymentId}/verify'
     description: 'Principal/Admin payment verification (moves the balance).'
+    templateParameters: [
+      {
+        name: 'paymentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opUploadReceiptPhoto 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'uploadReceiptPhoto'
+  parent: api
+  properties: {
+    displayName: 'Upload Receipt Photo'
+    method: 'POST'
+    urlTemplate: '/v1/billing/payments/{paymentId}/receipt'
+    description: 'Staff upload of the BIR paper receipt photo (jpeg/png/webp, max 5 MB).'
+    templateParameters: [
+      {
+        name: 'paymentId'
+        type: 'string'
+      }
+    ]
+  }
+}
+
+resource opGetReceiptPhoto 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
+  name: 'getReceiptPhoto'
+  parent: api
+  properties: {
+    displayName: 'Get Receipt Photo'
+    method: 'GET'
+    urlTemplate: '/v1/billing/payments/{paymentId}/receipt'
+    description: 'Read-only SAS URL (~1 h) for the payment receipt photo.'
     templateParameters: [
       {
         name: 'paymentId'
