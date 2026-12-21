@@ -64,7 +64,7 @@ else {
 
 # --- 2. Schema DDL (idempotent) ---------------------------------------------
 if (-not $SeedOnly) {
-    foreach ($ddl in '001_admissions.sql', '002_billing.sql', '003_engagement.sql', '005_admissions_inquiry_nullable.sql', '007_guardian_home_address.sql', '008_student_photos.sql') {
+    foreach ($ddl in '001_admissions.sql', '002_billing.sql', '003_engagement.sql', '005_admissions_inquiry_nullable.sql', '007_guardian_home_address.sql', '008_student_photos.sql', '009_receipt_photo_upload.sql') {
         Invoke-PsqlFile (Join-Path $PSScriptRoot $ddl)
     }
     Write-Host '==> Skipped 004_roles.sql (optional; needs role passwords - see docs/db-roles.md)'

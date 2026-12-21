@@ -25,6 +25,9 @@ frontend/dist/
 # Docker
 docker/scratch/
 
+# Local run logs (scripts/run-local.ps1)
+logs/
+
 # Azure / tooling
 *.bicepparam
 bicep-outputs/
